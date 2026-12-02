@@ -119,6 +119,112 @@ function shard(pb, cx, gy, h, w, lean, C) { // crystal: C = [light, mid, dark, t
 }
 
 // ---------- backgrounds ----------
+// ---------- worlds 6-10: bolder, toy-like backdrops (Mario Wonder in spirit) ----------
+// a cartoon cloud with a face
+function faceCloud(pb, cx, cy, w, h, seed, R, eye) {
+  cloudBank(pb, cx, cy, w, h, R || ['#9ab8e8', '#c4d8f6', '#e6f0ff', '#ffffff', '#ffffff'], 0.3, -1, seed);
+  const ey = Math.round(cy - h * 0.42), eh = Math.max(3, Math.round(h * 0.12)), E = eye || '#1a1440';
+  for (const dx of [-0.09, 0.09]) { const ex = Math.round(cx + w * dx); for (let y = -eh; y <= eh; y++) for (let x = -2; x <= 2; x++) if (x * x / 5 + y * y / (eh * eh) <= 1) pb.s(ex + x, ey + y, E); pb.s(ex - 1, ey - eh + 1, '#ffffff'); pb.s(ex - 1, ey - eh + 2, '#ffffff'); }
+  for (const dx of [-0.16, 0.16]) { const bx = Math.round(cx + w * dx); for (let q = -2; q <= 2; q++) pb.b(bx + q, ey + eh + 2, '#ff8aa8', 0.6); }
+}
+// a toy hill: flat bold bands, a thick dark outline and a light lip along the top, optional polka dots
+function toonHill(pb, prof, A, Bc, O, band, dots, seed) {
+  const a = pk(A), b = pk(Bc), o = pk(O), lip = mixu(a, pk('#ffffff'), 0.45), dk = pk('#000000');
+  for (let x = 0; x < pb.w; x++) { const t = Math.ceil(prof[x]); for (let y = Math.max(0, t); y < pb.h; y++) { const dep = y - t; let c; if (dep < 2) c = o; else if (dep < 4) c = lip; else { c = band && Math.floor((x + y * 0.7) / band) % 2 ? b : a; c = mixu(c, dk, clamp((dep - 30) / 260, 0, 0.35)); } pb.u[y * pb.w + x] = c; } }
+  if (dots) { const r = rng(seed); for (let i = 0; i < pb.w / 18; i++) { const x = r() * pb.w | 0, y = prof[x] + 12 + r() * 70, rr = 3 + r() * 5; for (let yy = -rr; yy <= rr; yy++) for (let xx = -rr; xx <= rr; xx++) if (xx * xx + yy * yy <= rr * rr && y + yy > prof[(x + xx + pb.w) % pb.w] + 6) pb.s(x + xx, y + yy, dots); } }
+}
+// a round lollipop tree with a swirl
+function lolly(pb, x, gy, r, A, Bc, O, trunk) {
+  for (let y = gy - r; y <= gy; y++) for (let q = -2; q <= 2; q++) pb.s(x + q, y, q === -2 || q === 2 ? O : trunk);
+  const cy = gy - r * 1.6;
+  for (let y = -r - 2; y <= r + 2; y++) for (let q = -r - 2; q <= r + 2; q++) { const d = Math.hypot(q, y); if (d > r + 1.5) continue; if (d > r - 0.5) { pb.s(x + q, cy + y, O); continue; } const ang = Math.atan2(y, q) + d * 0.35; let c = Math.sin(ang * 2) > 0 ? A : Bc; if (q < -r * 0.3 && y < -r * 0.3 && d > r * 0.55 && d < r * 0.8) c = '#ffffff'; pb.s(x + q, cy + y, c); }
+}
+function bolt(pb, x, y0, y1, seed, C, glow) {
+  const r = rng(seed); let xx = x; const pts = []; for (let y = y0; y < y1; y += 6 + r() * 10) { pts.push([xx, y]); xx += (r() - 0.5) * 28; }
+  for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = pts[i], [c, d] = pts[i + 1], n = Math.max(Math.abs(c - a), Math.abs(d - b)) | 0; for (let k = 0; k <= n; k++) { const px = a + (c - a) * k / n, py = b + (d - b) * k / n; for (let q = -6; q <= 6; q++) pb.b(px + q, py, glow, 0.08 * (1 - Math.abs(q) / 6)); pb.s(px, py, C); pb.s(px + 1, py, C); pb.s(px - 1, py, '#ffffff'); } if (r() < 0.35) { let bx = c, by = d; for (let k = 0; k < 14; k++) { bx += r() < 0.5 ? 1 : -1; by += 1; pb.s(bx, by, C); } } }
+}
+function wonderBG(th, sky, add) {
+  let weather = 'snow', vf = 0.5, top;
+  if (th === 5) { // Frostbite Summit: a bright, sparkling winter day
+    weather = 'snow';
+    const st = [[0, '#1e7ae6'], [110, '#3aa0fa'], [210, '#74c8ff'], [290, '#b4e6ff'], [360, '#eefaff']]; skyGrad(sky, st); top = st[0][1];
+    rings(sky, 1010, 70, 22, 120, '#fff6c0', 0.4, 6); orb(sky, 1010, 70, 22, ['#ffd860', '#ffea90', '#fff8d0', '#ffffff'], -0.3, -0.5);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; for (let t = 30; t < 52; t++) sky.b(1010 + Math.cos(a) * t, 70 + Math.sin(a) * t, '#fff6c0', 0.35); }
+    const A = layer(); range(A, { base: 300, amp: 170, cells: 5, seed: 501, sharp: true, sun: 1, R: ['#4a74c8', '#5a88d8', '#6e9ee6', '#88b6f0', '#a8d0fa'], snowR: ['#a0cfff', '#c2e2ff', '#e0f2ff', '#f4fbff', '#ffffff'], snowLine: 300, haze: '#c8ecff', hazeTop: 200, hazeBot: 320, hazeA: 0.6 });
+    [[200, 120, 190, 46], [620, 80, 220, 54], [1100, 150, 170, 42]].forEach(([x, y, w, h], i) => faceCloud(A, x, y, w, h, 510 + i)); add(A, 0.05);
+    const B = layer(), hp = new Float32Array(TW); for (let x = 0; x < TW; x++) hp[x] = 300 - pf(x, 6, 2, 521) * 70; toonHill(B, hp, '#e8f6ff', '#d6eeff', '#5a8ad8', 0, '#bfe0ff', 522);
+    let r = rng(523); for (let x = 20; x < TW; x += 50 + r() * 90) { if (r() < 0.5) lolly(B, x, hp[x | 0] + 4, 9 + r() * 6, '#ff6a9a', '#ffffff', '#7a2a5a', '#c88a6a'); else for (let k = 0; k < 3; k++) shard(B, x + (k - 1) * 6, hp[x | 0] + 4, 14 + r() * 22, 2.6, (k - 1) * 0.15, ['#ffffff', '#9ae0ff', '#3aa0e0', '#ffffff']); }
+    add(B, 0.15);
+    const C = layer(), cp = new Float32Array(TW); for (let x = 0; x < TW; x++) cp[x] = 342 - pf(x, 9, 2, 531) * 44; toonHill(C, cp, '#7ad0ff', '#94dcff', '#245aa8', 18, 0, 0);
+    r = rng(532); for (let x = 10; x < TW; x += 26 + r() * 40) pine(C, x, cp[x | 0] + 3, 22 + r() * 26, ['#0e4a6a', '#14607a', '#1e7a8a', '#2e949a'], 1, ['#bfe6ff', '#e6f6ff', '#ffffff']); add(C, 0.32);
+  } else if (th === 6) { // Haunted Hollow: a big green moon over a crooked graveyard
+    weather = 'motes';
+    const st = [[0, '#0e0620'], [110, '#22104a'], [210, '#3e1a70'], [280, '#6a2688'], [330, '#9a3c90'], [360, '#c45c98']]; skyGrad(sky, st); top = st[0][1];
+    let r = rng(601); for (let i = 0; i < 260; i++) { const x = r() * TW | 0, y = Math.pow(r(), 1.4) * 260 | 0; sky.s(x, y, r() < 0.2 ? '#ffffff' : '#a888e8'); }
+    rings(sky, 700, 112, 46, 140, '#c8ff9a', 0.32, 7); orb(sky, 700, 112, 46, ['#9ad46a', '#c4ec8a', '#e4fab0', '#f8ffd8'], -0.4, -0.4);
+    [[-14, -8, 8], [12, 10, 6], [-4, 18, 5], [18, -14, 4]].forEach(([a, b, rr]) => orb(sky, 700 + a, 112 + b, rr, ['#8ac05a', '#a8d878'], 0.5, 0.5));
+    const A = layer(), hp = new Float32Array(TW); for (let x = 0; x < TW; x++) hp[x] = 290 - pf(x, 4, 3, 611) * 60; hill(A, hp, ['#1a0c34', '#22103e', '#2c1448', '#381a56', '#462064'], 1);
+    for (const cx of [260, 940]) { const gy = hp[cx] + 4, C1 = '#120824', W1 = '#ffd860'; const tw = [[-46, 70, 12], [-20, 110, 16], [10, 90, 14], [40, 64, 10]];
+      for (const [dx, hh, ww] of tw) { const x0 = cx + dx; A.r(x0 - ww, gy - hh, ww * 2, hh, C1); for (let k = 0; k < ww + 6; k++) A.r(x0 - ww - 3 + k, gy - hh - (ww + 6 - k) * 1.6, 1, (ww + 6 - k) * 1.6, C1), A.r(x0 + ww + 3 - k, gy - hh - (ww + 6 - k) * 1.6, 1, (ww + 6 - k) * 1.6, C1); for (let wy = gy - hh + 10; wy < gy - 12; wy += 16) if (h2(x0, wy) < 0.6) { A.r(x0 - 3, wy, 6, 8, W1); A.r(x0 - 3, wy, 6, 2, '#fff0a0'); rings(A, x0, wy + 4, 2, 16, '#ffd860', 0.18, 3); } } }
+    add(A, 0.06);
+    const B = layer(); r = rng(621); const TR = '#1a0a30';
+    const branch = (x, y, ang, len, w, d) => { for (let t = 0; t < len; t++) { const a = ang + Math.sin(t * 0.08 + d) * 0.4; x += Math.sin(a); y -= Math.cos(a); for (let q = -w; q <= w; q++) B.s(x + q, y, TR); } if (d < 4 && len > 6) { branch(x, y, ang - 0.6 - r() * 0.4, len * 0.62, Math.max(0, w - 1), d + 1); branch(x, y, ang + 0.5 + r() * 0.4, len * 0.6, Math.max(0, w - 1), d + 1); } else { for (let k = 0; k < 6; k++) B.s(x + k * 0.6, y - k * 0.3 + (k > 3 ? k - 3 : 0), TR); } };
+    for (let i = 0; i < 6; i++) { const x = i * 220 + r() * 120; branch(x, 372, (r() - 0.5) * 0.3, 90 + r() * 60, 4, 0); }
+    for (let i = 0; i < 14; i++) { const x = r() * TW, y = 120 + r() * 140; rings(B, x, y, 2, 18, '#7aff9a', 0.25, 4); B.r(x - 2, y - 2, 4, 4, '#c8ffb0'); }
+    add(B, 0.15);
+    const C = layer(), cp = new Float32Array(TW); for (let x = 0; x < TW; x++) cp[x] = 336 - pf(x, 10, 2, 631) * 40; toonHill(C, cp, '#2e1c56', '#36226a', '#0c0620', 22, 0, 0);
+    r = rng(632); for (let x = 20; x < TW; x += 30 + r() * 60) { const gy = cp[x | 0] + 4, hh = 12 + r() * 10, ww = 6 + r() * 4; for (let y = 0; y < hh; y++) for (let q = -ww; q <= ww; q++) { const top_ = y > hh - ww && Math.hypot(q, y - (hh - ww)) > ww; if (top_) continue; C.s(x + q, gy - y, q < -ww + 2 ? '#8a7ab0' : q > ww - 2 ? '#3a2c5a' : '#6a5a90'); } C.r(x - 2, gy - hh + 4, 5, 1, '#3a2c5a'); C.r(x, gy - hh + 2, 1, 6, '#3a2c5a'); }
+    fog(C, 320, 360, '#6aff9a', 0.4, 633); add(C, 0.32);
+  } else if (th === 7) { // Glimmer Depths: a mossy grotto of giant spotted mushrooms and sunbeams
+    weather = 'motes'; vf = 0;
+    const st = [[0, '#040e0a'], [100, '#0a1c14'], [200, '#12301e'], [290, '#1c4428'], [360, '#24522e']]; skyGrad(sky, st); top = st[0][1];
+    rays(sky, 380, 0, -0.32, 380, 6, '#f0ffb0', 0.75, 701, 140); rays(sky, 980, 0, 0.18, 380, 5, '#d8ffb0', 0.6, 702, 120);
+    const A = layer(); let r = rng(711); const MO = ['#081a10', '#0e2818', '#163a20', '#22502a', '#3a7a34'];
+    for (let x = 0; x < TW; x++) { const t = 22 + pf(x, 9, 3, 712) * 60, b = 312 - pf(x, 7, 3, 713) * 50; for (let y = 0; y < t; y++) A.s(x, y, y > t - 3 ? MO[4] : y > t - 6 ? MO[3] : MO[1]); for (let y = Math.floor(b); y < TH; y++) A.s(x, y, y < b + 3 ? MO[4] : MO[1]); }
+    for (let i = 0; i < 40; i++) { const x = r() * TW, len = 20 + r() * 100; let xx = x; const t0 = 22 + pf(x, 9, 3, 712) * 60; for (let j = 0; j < len; j++) { xx += Math.sin(j * 0.12 + i) * 0.3; A.s(xx, t0 + j, MO[3]); if (j % 6 === 2) { A.s(xx - 1, t0 + j, '#5aa040'); A.s(xx - 2, t0 + j - 1, '#5aa040'); } if (j % 6 === 5) { A.s(xx + 1, t0 + j, '#4a9038'); A.s(xx + 2, t0 + j - 1, '#4a9038'); } } }
+    add(A, 0.05);
+    const B = layer(); r = rng(721); const CAPS = [['#7a0a14', '#c8202a', '#f04a4a', '#ffffff'], ['#0a4a5a', '#1a8a9a', '#3ad0d0', '#fff6a0'], ['#4a1a6a', '#8a3ab0', '#c86ae8', '#ffd0ff']];
+    for (let i = 0; i < 9; i++) { const x = i * 142 + r() * 70, h = 70 + r() * 120, cw = 26 + r() * 30, C_ = CAPS[r() * 3 | 0], base = 372, capY = base - h;
+      for (let j = 0; j < h; j++) for (let q = -6; q <= 6; q++) B.s(x + q, base - j, q < -4 ? '#3a2a1a' : q > 4 ? '#8a7a5a' : q < -1 ? '#e8dcb0' : '#fff4d0');
+      for (let y = -cw * 0.75; y <= 4; y++) for (let q = -cw - 2; q <= cw + 2; q++) { const e = (q * q) / (cw * cw) + (y * y) / (y < 0 ? cw * cw * 0.5 : 16); if (e > 1.08) continue; const X = Math.round(x + q), Y = Math.round(capY + y); if (e > 0.88) { B.s(X, Y, '#1a0a10'); continue; } if (y > 1) { B.s(X, Y, '#d8c8a0'); continue; } let c = q < -cw * 0.3 && y < -cw * 0.25 ? C_[2] : q > cw * 0.4 ? C_[0] : C_[1]; B.s(X, Y, c); }
+      for (let k = 0; k < 5; k++) { const sx = x + (r() - 0.5) * cw * 1.4, sy = capY - r() * cw * 0.5, sr = 3 + r() * 4; for (let yy = -sr; yy <= sr; yy++) for (let q = -sr; q <= sr; q++) if (q * q + yy * yy <= sr * sr) { const X = Math.round(sx + q), Y = Math.round(sy + yy); const e = ((X - x) ** 2) / (cw * cw) + ((Y - capY) ** 2) / (cw * cw * 0.5); if (Y < capY && e < 0.8) B.s(X, Y, C_[3]); } }
+      rings(B, x, capY - 4, cw * 0.3, cw * 1.6, C_[2], 0.08, 3); }
+    fog(B, 250, 360, '#2a6a3a', 0.5, 722); add(B, 0.15);
+    const C = layer(), cp = new Float32Array(TW); for (let x = 0; x < TW; x++) cp[x] = 344 - pf(x, 12, 2, 731) * 40; toonHill(C, cp, '#2e7a34', '#38883a', '#0a2a10', 0, '#246a2c', 732);
+    r = rng(733); for (let x = 10; x < TW; x += 18 + r() * 30) { const gy = cp[x | 0] + 3, hh = 6 + r() * 8, C_ = CAPS[r() * 3 | 0]; C.r(x - 1, gy - hh, 3, hh, '#fff4d0'); for (let q = -5; q <= 5; q++) for (let y = 0; y < 4; y++) if (Math.abs(q) < 6 - y) C.s(x + q, gy - hh - y, y === 3 || Math.abs(q) === 5 - y ? '#1a0a10' : C_[1]); C.s(x - 2, gy - hh - 2, C_[3]); C.s(x + 2, gy - hh - 1, C_[3]); rings(C, x, gy - hh, 1, 10, C_[2], 0.12, 3); }
+    add(C, 0.32);
+  } else if (th === 8) { // Thunder Spires: storm clouds, lightning and striped towers
+    weather = 'rain';
+    const st = [[0, '#080a1e'], [110, '#141a3c'], [210, '#222a58'], [290, '#343c70'], [360, '#4c5288']]; skyGrad(sky, st); top = st[0][1];
+    const SC = ['#14182e', '#1e2440', '#2c3456', '#3e4a70', '#6a76a0', '#a8b4d8'];
+    const A = layer(); [[160, 150, 340, 90], [620, 120, 380, 100], [1080, 160, 330, 86]].forEach(([x, y, w, h], i) => cloudBank(A, x, y, w, h, SC, 0.2, -1, 801 + i));
+    bolt(A, 420, 150, 340, 811, '#fff8a0', '#ffe860'); bolt(A, 880, 170, 330, 812, '#f0f0ff', '#a8c8ff'); add(A, 0.05);
+    const B = layer(); let r = rng(821);
+    for (let i = 0; i < 6; i++) { const x = i * 220 + 60 + r() * 100, h = 140 + r() * 120, w = 12 + r() * 8, base = 372, top_ = base - h, sA = r() < 0.5 ? ['#e8b020', '#283060'] : ['#d84a4a', '#f4f0f8'];
+      for (let y = top_; y < base; y++) for (let q = -w; q <= w; q++) { let c = Math.floor((y + q * 0.6) / 10) % 2 ? sA[0] : sA[1]; if (q < -w + 2) c = '#0c0e1e'; else if (q > w - 3) c = mixh(c, '#0c0e1e', 0.45); else if (q < -w + 5) c = mixh(c, '#ffffff', 0.25); B.s(x + q, y, c); }
+      for (let k = 0; k < w + 8; k++) { const hh = (w + 8 - k) * 2.2; B.r(x - w - 4 + k, top_ - hh, 1, hh, k < 3 ? '#0c0e1e' : '#3a4478'); B.r(x + w + 4 - k, top_ - hh, 1, hh, '#283058'); }
+      const fy = top_ - (w + 8) * 2.2; B.r(x, fy - 20, 2, 22, '#c8c8d8'); for (let k = 0; k < 14; k++) B.r(x + 2 + k, fy - 20 + Math.round(Math.sin(k * 0.5) * 2), 1, 7 - k * 0.3, '#e84a4a');
+      for (let wy = top_ + 14; wy < base - 20; wy += 28) { B.r(x - 3, wy, 6, 9, '#0c0e1e'); B.r(x - 2, wy + 1, 4, 7, '#ffd860'); } }
+    add(B, 0.15);
+    const C = layer(); [[100, 382, 300, 70], [460, 390, 340, 60], [840, 380, 300, 74], [1180, 388, 260, 60]].forEach(([x, y, w, h], i) => cloudBank(C, x, y, w, h, SC, 0.2, -1, 831 + i)); add(C, 0.36);
+  } else { // Molten Core: the castle furnace, with lavafalls pouring into a glowing pit
+    weather = 'embers';
+    const st = [[0, '#120404'], [140, '#220806'], [250, '#3e0e06'], [320, '#6a1a06'], [360, '#a02c08']]; skyGrad(sky, st); top = st[0][1];
+    const A = layer(), BR = RU(['#1a0806', '#260c08', '#34120a', '#46180c', '#5c2210']);
+    for (let y = 0; y < TH; y++) { const row = Math.floor(y / 14), off = row % 2 ? 14 : 0; for (let x = 0; x < TW; x++) { const lx = (x + off) % 28, ly = y % 14, glow = clamp((y - 120) / 240, 0, 1); let c; if (lx === 0 || ly === 0) c = pk('#0a0302'); else { c = dp(BR, 1 + glow * 2.6 + (h2(Math.floor((x + off) / 28), row) - 0.5) * 1.2 - (ly > 11 ? 0.8 : 0) + (lx < 3 ? 0.6 : 0), x, y, 2); } A.u[y * TW + x] = c; } }
+    for (const ax of [180, 520, 860, 1160]) { for (let y = 60; y < 170; y++) for (let q = -18; q <= 18; q++) { const top_ = 78 - Math.sqrt(Math.max(0, 324 - q * q)); if (y < top_ + 2) continue; A.s(ax + q, y, Math.abs(q) > 15 || y < top_ + 4 ? '#0a0302' : y > 150 ? '#ff8a2a' : mixh('#3a0c06', '#c8400e', (y - 80) / 90)); } }
+    add(A, 0.06);
+    const B = layer(); let r = rng(921);
+    for (let i = 0; i < 5; i++) { const x = i * 260 + 90 + r() * 120, w = 12 + r() * 18; for (let y = 0; y < TH; y++) { for (let q = -w - 14; q <= w + 14; q++) { const d = Math.abs(q) - w; if (d > 0) { B.b(x + q, y, '#ff6a1a', 0.18 * (1 - d / 14)); continue; } const s = Math.floor((y * 0.5 - q * 0.3 + i * 7) / 6) % 3; B.s(x + q, y, Math.abs(q) > w - 2 ? '#c8300c' : s === 0 ? '#ffe070' : s === 1 ? '#ffb030' : '#ff8a1a'); } } rings(B, x, 352, w, w * 4, '#ffd060', 0.35, 5); }
+    for (let i = 0; i < 8; i++) { const x = r() * TW, len = 40 + r() * 120; for (let y = 0; y < len; y += 4) { B.r(x - 1, y, 3, 3, '#1a0a08'); B.s(x, y + 1, '#5a3a30'); } }
+    add(B, 0.15);
+    const C = layer(); for (let y = 330; y < TH; y++) for (let x = 0; x < TW; x++) { const w = Math.sin((x + y) * 0.07) * 2; C.s(x, y, y < 334 + w ? '#fff0a0' : y < 340 + w ? '#ffb030' : '#e8601a'); }
+    r = rng(931); for (let x = 0; x < TW; x += 150 + r() * 160) { const w = 20 + r() * 14, h = 90 + r() * 120; for (let y = TH - h; y < 334; y++) for (let q = -w; q <= w; q++) { const ly = (y - (TH - h)) % 12; C.s(x + q, y, q < -w + 2 || q > w - 2 || ly === 0 ? '#0a0302' : q > w * 0.4 ? '#24100c' : '#3a1a10'); } for (let q = -w - 4; q <= w + 4; q++) for (let y = 0; y < 8; y++) C.s(x + q, TH - h - y, y === 7 || Math.abs(q) > w + 2 ? '#0a0302' : '#4a2214'); }
+    add(C, 0.32);
+  }
+  return { weather, vf, top };
+}
+
 const BG = {};
 function layer() { return PB(TW, TH, true); }
 // Worlds 6-10 reuse the five painted backdrops under a tint of their own.
@@ -126,9 +232,9 @@ const TINT = { 5: ['#6ad0ff', 0.30], 6: ['#4a1a7a', 0.45], 7: ['#ff4ab8', 0.26],
 function tinted(cv, c, a) { const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height; const x = o.getContext('2d'); x.drawImage(cv, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = a; x.fillStyle = c; x.fillRect(0, 0, o.width, o.height); return o; }
 function buildBG(th) {
   if (BG[th]) return BG[th];
-  if (th >= 5) { const b = buildBG(th % 5), [c, a] = TINT[th] || TINT[5]; return BG[th] = { sky: tinted(b.sky, c, a), top: mixh(b.top, c, a), layers: b.layers.map(l => ({ c: tinted(l.c, c, a), f: l.f })), weather: b.weather, vf: b.vf }; }
   const sky = PB(TW, TH, true), L = []; let weather = 'snow', vf = 0.5, top;
   const add = (pb, f) => L.push({ pb, f });
+  if (th >= 5) { const o = wonderBG(th, sky, add); return BG[th] = { sky: sky.cv(), top: o.top, layers: L.map(l => ({ c: l.pb.cv(), f: l.f })), weather: o.weather, vf: o.vf }; }
   if (th === 0) { // Snowpeak: twilight alpine
     const st = [[0, '#0c0a26'], [60, '#16123c'], [120, '#261c58'], [175, '#3c2672'], [220, '#5a3084'], [262, '#82398e'], [298, '#b04e8e'], [330, '#dc7488'], [360, '#f4a088']]; skyGrad(sky, st); top = st[0][1];
     let r = rng(11); for (let i = 0; i < 320; i++) { const x = r() * TW | 0, y = Math.pow(r(), 1.6) * 250 | 0, v = r(); sky.s(x, y, v > 0.92 ? '#ffffff' : v > 0.6 ? '#d0c6ff' : '#8a7ad0'); if (v > 0.985) { sky.s(x + 1, y, '#a898e8'); sky.s(x - 1, y, '#a898e8'); sky.s(x, y + 1, '#a898e8'); sky.s(x, y - 1, '#a898e8'); } }
@@ -227,7 +333,12 @@ const TP = [
   { R: ['#1a0c10', '#2a1416', '#3e1e1a', '#542a20', '#6e3a28', '#8a4e32', '#a8683e', '#c88a52'], C: ['#1e3a22', '#2e5a2a', '#4e8434', '#7cae3e', '#b4d454', '#e8f07a'], O: '#120608' },
   { R: ['#04080f', '#08101c', '#0e1828', '#142236', '#1c2e46', '#263c58', '#34506e', '#4a6a8c'], C: ['#0a3034', '#125248', '#1e7c66', '#36ac8a', '#72dcb4', '#c4fff0'], O: '#02040a' },
   { R: ['#2a1a1e', '#40282a', '#5a3a34', '#76503e', '#94684a', '#b28656', '#cca466', '#e6c482'], C: ['#24502e', '#327034', '#4c963c', '#78bc48', '#aedc5a', '#e4f68a'], O: '#1a0e12' },
-  { R: ['#070405', '#0e080a', '#160d10', '#201418', '#2c1c20', '#3a262a', '#4c3436', '#664846'], C: ['#140c0e', '#24161a', '#3a2224', '#5a3026', '#ff7a2a', '#ffd070'], O: '#040203' }].map(p => ({ R: RU(p.R), C: RU(p.C), O: pk(p.O), Rh: p.R, Ch: p.C }));
+  { R: ['#070405', '#0e080a', '#160d10', '#201418', '#2c1c20', '#3a262a', '#4c3436', '#664846'], C: ['#140c0e', '#24161a', '#3a2224', '#5a3026', '#ff7a2a', '#ffd070'], O: '#040203' },
+  { R: ['#163464', '#1e4682', '#285aa0', '#3672bc', '#4a8ed6', '#66aaea', '#8cc8f8', '#bce4ff'], C: ['#6aa8e8', '#98caf6', '#c8e4ff', '#eef8ff', '#ffffff'], O: '#0c1e40' },
+  { R: ['#120a1e', '#1c1028', '#281636', '#341e46', '#442858', '#56346c', '#6c4484', '#86589e'], C: ['#1a3a2a', '#24503a', '#3a7a4a', '#5aa05a', '#8ac86a', '#c0f08a'], O: '#0a0612' },
+  { R: ['#0c0e08', '#14180e', '#1e2414', '#2a301c', '#383e24', '#4a502e', '#5e663a', '#7a804a'], C: ['#123a14', '#1e5a1e', '#2e7e2a', '#48a03a', '#7acc50', '#c0f080'], O: '#060704' },
+  { R: ['#141a2e', '#1e263e', '#283252', '#344066', '#42507a', '#546490', '#6a7ca6', '#8698c0'], C: ['#1a4a4a', '#246058', '#348068', '#4aa07a', '#70c08a', '#a8e0a8'], O: '#0a0e1c' },
+  { R: ['#0e0403', '#180806', '#240c08', '#32120c', '#421a10', '#562416', '#6e301c', '#8a4024'], C: ['#1a0806', '#2e100a', '#4a180c', '#7a280e', '#ff8a2a', '#ffe070'], O: '#060201' }].map(p => ({ R: RU(p.R), C: RU(p.C), O: pk(p.O), Rh: p.R, Ch: p.C }));
 const VO = { d1: 0, d2: 0, id: 0, fx: 0, fy: 0 };
 function vor(X, Y, cw, ch, seed) { const gx = Math.floor(X / cw), gy = Math.floor(Y / ch); let d1 = 1e9, d2 = 1e9; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const cx = gx + i, cy = gy + j, px = (cx + 0.15 + h2(cx, cy * 7 + seed) * 0.7) * cw, py = (cy + 0.15 + h2(cx * 3 + seed, cy) * 0.7) * ch, dx = (X - px) / cw, dy = (Y - py) / ch, d = dx * dx + dy * dy; if (d < d1) { d2 = d1; d1 = d; VO.id = h2(cx * 11 + seed, cy * 5); VO.fx = dx; VO.fy = dy; } else if (d < d2) d2 = d; } VO.d1 = Math.sqrt(d1); VO.d2 = Math.sqrt(d2); return VO; }
 const M = { t: 0, m: 0, glow: 0 };
@@ -278,7 +389,7 @@ function iceStatic(pb, X0, Y0) { const R = RU(['#3a6aa8', '#5a94c8', '#86c0e8', 
 const worldCache = {};
 function buildWorld(g) {
   const ck = g.li + '-' + g.n; if (worldCache[ck]) return worldCache[ck];
-  const th = g.theme, W = g.W, H = g.H, gr = g.grid, AW = (W + 2 * PADX) * T, AH = (H + 2 * PADY) * T, OX = PADX * T, OY = PADY * T, pb = PB(AW, AH), P = TP[th], glow = [];
+  const th = g.theme, W = g.W, H = g.H, gr = g.grid, AW = (W + 2 * PADX) * T, AH = (H + 2 * PADY) * T, OX = PADX * T, OY = PADY * T, pb = PB(AW, AH), P = TP[g.world != null && TP[g.world] ? g.world : th], glow = [];
   const rock = (tx, ty) => { if (tx < 0 || tx >= W) return true; if (ty < 0) return gr[0][tx] === '#'; if (ty >= H) return gr[H - 1][tx] === '#'; return gr[ty][tx] === '#'; };
   const cell = (tx, ty) => (tx < 0 || tx >= W || ty < 0 || ty >= H) ? (rock(tx, ty) ? '#' : '.') : gr[ty][tx];
   // props
