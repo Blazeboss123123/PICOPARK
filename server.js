@@ -8,7 +8,10 @@ const LAG = +process.env.LAG_MS || 0; // testing only: simulate network delay ea
 const PUB = path.join(__dirname, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.ico': 'image/x-icon' };
 
+// Set REDIRECT_TO (e.g. https://my-new-service.onrender.com) on an old service to send everyone to the new one.
+const REDIRECT_TO = (process.env.REDIRECT_TO || '').replace(/\/$/, '');
 const server = http.createServer((req, res) => {
+  if (REDIRECT_TO && req.url !== '/health') { res.writeHead(301, { location: REDIRECT_TO + (req.url || '/') }); return res.end(); }
   let p = decodeURIComponent((req.url || '/').split('?')[0]);
   if (p === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
   if (p === '/') p = '/index.html';
