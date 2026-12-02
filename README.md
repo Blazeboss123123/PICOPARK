@@ -4,6 +4,8 @@ A co-op pixel platformer for 2–8 players. You stack on each other, push crates
 
 It has 50 levels across 10 worlds, local play (up to 4 people on one keyboard plus up to 4 gamepads) and online rooms of up to 8 with a lobby.
 
+The eight player slots now have distinct animated animal avatars: devil, panda, cat, frog, raccoon, dinosaur, bluebird and chick. Characters blink, bob and animate while moving, and show their carried key or lit bomb overhead. Worlds 6–10 use their own illustrated environments rather than recoloured copies of earlier worlds.
+
 | World | Levels |
 |---|---|
 | 1. Snowpeak | Stack up · Heavy lifting · Hold the door · Red light · Thin ice |
