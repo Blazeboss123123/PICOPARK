@@ -4,7 +4,17 @@ A co-op pixel platformer for 2–8 players. You stack on each other, push crates
 
 It has 50 levels across 10 worlds, local play (up to 4 people on one keyboard plus up to 4 gamepads) and online rooms of up to 8 with a lobby.
 
-The eight player slots now have distinct animated animal avatars: devil, panda, cat, frog, raccoon, dinosaur, bluebird and chick. Characters blink, bob and animate while moving, and show their carried key or lit bomb overhead. Worlds 6–10 use their own illustrated environments rather than recoloured copies of earlier worlds.
+## Characters
+
+Fourteen animals to choose from: Devil, Blue, Cat, Chick, Royal, Frog, Raccoon, Bunny, Panda, Dino, Tiger, Bear, Ember and Duck. Pick one for each local player under **Characters** on the title screen; online, use the arrows next to your name in the lobby (two players in a room never share an animal). Each animal brings its own colours to the HUD, and level hints that name a player use the animal's name.
+
+Every animal has idle, breathing, a four-frame walk, jump, fall, landing, a pointing taunt and a carry pose (most hold their own lit bomb when you carry one). The sprites are built from the two source sheets in `tools/characters/source`: `python3 tools/characters/build.py` recovers each sheet's pixel grid, cleans up the palette and outline, adds rim light, shadow and eye glints, derives the extra frames and writes `public/assets/characters/animals.png` and `animals.js`.
+
+## Worlds and backgrounds
+
+Each world has its own location, drawn in five parallax layers (`public/backgrounds.js`): Snowpeak's moonlit mountain kingdom, a sunset valley in Autumn Woods, the glowing cavern of Crystal Caves, floating temples in Sky Ruins, the volcano fortress of Ember Forge, frozen ruins on Frostbite Summit, a gothic town in Haunted Hollow, a mushroom jungle gorge in Glimmer Depths, storm-lashed ramparts on Thunder Spires and the furnace castle of Molten Core.
+
+Layers are generated in 640-pixel segments from world coordinates, so long levels scroll through scenery that never repeats and joins without seams; segments ahead of the camera are built in spare frame time. Waterfalls, lavafalls, torches, lanterns, glowing mushrooms and water glints animate, and lightning lights up the storm clouds. The level geometry, collisions and every mechanic are unchanged.
 
 | World | Levels |
 |---|---|

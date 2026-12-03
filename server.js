@@ -77,7 +77,7 @@ const clean = (s) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().sl
 
 function roomMsg(room, c) {
   return JSON.stringify({ t: 'room', code: room.code, you: c.slot, host: room.host, state: room.state, level: room.level, done: [...room.done],
-    players: [...room.clients].map(k => ({ slot: k.slot, name: k.name, host: k.slot === room.host })).sort((a, b) => a.slot - b.slot) });
+    players: [...room.clients].map(k => ({ slot: k.slot, name: k.name, ch: k.ch, host: k.slot === room.host })).sort((a, b) => a.slot - b.slot) });
 }
 function broadcastRoom(room) { for (const c of room.clients) c.ws.send(roomMsg(room, c)); }
 function startLevel(room, li) {
@@ -96,10 +96,13 @@ function leave(c) {
   if (room.host === c.slot) room.host = Math.min(...[...room.clients].map(k => k.slot));
   broadcastRoom(room);
 }
-function join(c, room, name) {
+const NCHAR = 14;
+// each player picks an animal; two players in a room never share one
+function freeChar(room, want, self) { const taken = new Set([...room.clients].filter(k => k !== self).map(k => k.ch)); want = ((want | 0) % NCHAR + NCHAR) % NCHAR; for (let i = 0; i < NCHAR; i++) { const c = (want + i) % NCHAR; if (!taken.has(c)) return c; } return want; }
+function join(c, room, name, ch) {
   if (room.clients.size >= HP.MAXP) return c.ws.send(JSON.stringify({ t: 'err', msg: 'That room is full (' + HP.MAXP + ' players max)' }));
   const used = new Set([...room.clients].map(k => k.slot));
-  c.slot = [...Array(HP.MAXP).keys()].find(s => !used.has(s)); c.name = clean(name); c.room = room; room.clients.add(c);
+  c.slot = [...Array(HP.MAXP).keys()].find(s => !used.has(s)); c.name = clean(name); c.room = room; c.ch = freeChar(room, Number.isInteger(ch) ? ch : c.slot, c); room.clients.add(c);
   if (room.host == null) room.host = c.slot;
   if (room.game) HP.addPlayer(room.game, c.slot);
   broadcastRoom(room);
@@ -118,14 +121,15 @@ server.on('upgrade', (req, socket) => {
     if (!m || typeof m.t !== 'string') return;
     const room = c.room, isHost = room && room.host === c.slot;
     switch (m.t) {
-      case 'create': if (room) return; { const r = { code: newCode(), clients: new Set(), host: null, state: 'lobby', level: 0, done: new Set(), game: null, tick: 0 }; rooms.set(r.code, r); join(c, r, m.name); } break;
-      case 'join': { if (room) return; const r = rooms.get(String(m.code || '').toUpperCase()); if (!r) return ws.send(JSON.stringify({ t: 'err', msg: 'No room with that code' })); join(c, r, m.name); } break;
+      case 'create': if (room) return; { const r = { code: newCode(), clients: new Set(), host: null, state: 'lobby', level: 0, done: new Set(), game: null, tick: 0 }; rooms.set(r.code, r); join(c, r, m.name, m.ch); } break;
+      case 'join': { if (room) return; const r = rooms.get(String(m.code || '').toUpperCase()); if (!r) return ws.send(JSON.stringify({ t: 'err', msg: 'No room with that code' })); join(c, r, m.name, m.ch); } break;
       case 'pick': if (isHost && room.state === 'lobby') { room.level = Math.max(0, Math.min(HP.LEVELS.length - 1, m.level | 0)); broadcastRoom(room); } break;
       case 'start': if (isHost) startLevel(room, m.level); break;
       case 'restart': if (isHost && room.game) startLevel(room, room.level); break;
       case 'lobby': if (isHost) toLobby(room); break;
       case 'in': if (room && room.game) HP.setInput(room.game, c.slot, Math.max(-1, Math.min(1, m.x | 0)), !!m.j, !!m.d, m.q | 0); break;
       case 'emote': if (room && Date.now() - (c.lastEmote || 0) > 350) { c.lastEmote = Date.now(); const out = JSON.stringify({ t: 'emote', slot: c.slot, i: Math.max(0, Math.min(15, m.i | 0)) }); for (const k of room.clients) k.ws.send(out); } break;
+      case 'char': if (room && Number.isInteger(m.c)) { const want = ((m.c % NCHAR) + NCHAR) % NCHAR; if (![...room.clients].some(k => k !== c && k.ch === want)) { c.ch = want; broadcastRoom(room); } } break;
       case 'ping': ws.send(JSON.stringify({ t: 'pong', c: m.c })); break;
       case 'leave': leave(c); break;
     }

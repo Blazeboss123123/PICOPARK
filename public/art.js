@@ -46,7 +46,6 @@ function pf2(x, y, cells, oct, seed) { let s = 0, a = 1, n = 0, c = cells; for (
 function dp(R, v, X, Y, sh) { const n = R.length - 1; if (!(v > 0)) return R[0]; if (v >= n) return R[n]; const i = v | 0; let f = v - i; if (sh) f = clamp((f - 0.5) * sh + 0.5, 0, 1); return R[f > bay(X, Y) ? i + 1 : i]; }
 
 // ---------- painting helpers ----------
-function skyGrad(pb, stops) { const R = RU(stops.map(s => s[1])); for (let y = 0; y < pb.h; y++) { let i = 0; while (i < stops.length - 2 && y > stops[i + 1][0]) i++; const t = clamp((y - stops[i][0]) / (stops[i + 1][0] - stops[i][0]), 0, 1); for (let x = 0; x < pb.w; x++) pb.u[y * pb.w + x] = dp(R, i + t, x, y, 3); } }
 function rings(pb, cx, cy, r0, r1, col, a, steps) { const C = pk(col); steps = steps || 5; for (let y = Math.floor(cy - r1); y <= cy + r1; y++) for (let x = Math.floor(cx - r1); x <= cx + r1; x++) { const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy); if (d < r0 || d > r1) continue; const t = 1 - (d - r0) / (r1 - r0), q = Math.ceil(t * t * steps) / steps; pb.b(x, y, C, q * a); } }
 function orb(pb, cx, cy, r, R, lx, ly) { R = RU(R); const N = R.length - 1; for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) { const dx = (x + 0.5 - cx) / r, dy = (y + 0.5 - cy) / r, d = dx * dx + dy * dy; if (d > 1) continue; const nz = Math.sqrt(1 - d), l = dx * lx + dy * ly + nz * 0.7; pb.s(x, y, dp(R, N * clamp(0.3 + l * 0.55, 0, 1), x, y, 2)); } }
 // banked cumulus: posterised lobes (one tone each, lit rim toward the light, shadow rim away) over a domed body
@@ -62,29 +61,6 @@ function cloudBank(pb, cx, cy, w, h, R, lx, ly, seed, o) {
   Lb.sort((a, b) => a.y - b.y);
   for (const c of Lb) { const r = c.r, vb = N * clamp(0.4 + 0.36 * along(c.x, c.y) + (rnd() - 0.5) * 0.12, 0.12, 0.86); for (let y = Math.floor(c.y - r); y <= c.y + r; y++) { if (y > cy) continue; for (let x = Math.floor(c.x - r); x <= c.x + r; x++) { const dx = (x + 0.5 - c.x) / r, dy = (y + 0.5 - c.y) / r, d = dx * dx + dy * dy; if (d > 1) continue; const l = dx * ex + dy * ey; let v = vb + l * 0.5; if (d > 1 - 2.4 / r) v = l > 0.15 ? vb + 1.2 : l < -0.25 ? vb - 0.9 : v; put(x, y, v); } } }
 }
-// mountain range: facets follow ridges that descend from the peaks
-function range(pb, o) {
-  const W = pb.w, Hh = pb.h, R = RU(o.R), SR = o.snowR && RU(o.snowR), hz = o.haze && pk(o.haze), prof = new Float32Array(W);
-  for (let x = 0; x < W; x++) { let n = pf(x, o.cells, 5, o.seed); if (o.sharp) { const r = 1 - Math.abs(2 * n - 1); n = Math.pow(r, 1.5) * 0.75 + n * 0.25; } prof[x] = o.base - o.amp * n; }
-  const rads = [3, 8, 18, 40, 80], BL = rads.map(rd => { const out = new Float32Array(W); let s = 0; for (let k = -rd; k <= rd; k++) s += prof[((k % W) + W) % W]; for (let x = 0; x < W; x++) { out[x] = s / (2 * rd + 1); s += prof[(x + rd + 1) % W] - prof[((x - rd) % W + W) % W]; } return out; });
-  const slope = (B, x) => (B[(x + 4) % W] - B[(x + W - 4) % W]) / 8, N = R.length - 1, mid = N / 2;
-  for (let x = 0; x < W; x++) {
-    const top = Math.max(0, Math.ceil(prof[x])), sd = SR ? (o.snowLine - prof[x]) * 0.6 + (pf(x, o.cells * 5, 2, o.seed + 5) - 0.5) * 12 : -1;
-    for (let y = top; y < Hh; y++) {
-      const dep = y - prof[x], li = clamp(Math.log2(1 + dep / 5), 0, rads.length - 1.001), l0 = li | 0, lf = li - l0;
-      const wob = (pv2(x, y * 1.6, o.cells * 4, o.seed + 9) - 0.5) * 16 * Math.min(1, dep / 20), xw = ((Math.round(x + wob) % W) + W) % W;
-      const s = slope(BL[l0], xw) * (1 - lf) + slope(BL[l0 + 1], xw) * lf, lit = clamp(-s * o.sun * 5, -1, 1);
-      const gul = pf2(x, y * 0.45, o.cells * 6, 3, o.seed + 3) - 0.5;
-      let v = mid + lit * mid * 0.75 + gul * 1.1; if (dep < 1.2) v += lit > -0.2 ? 1.2 : 0.4;
-      let c = (SR && dep < sd) ? dp(SR, (SR.length - 1) / 2 + lit * 1.6 + gul * 0.8 + (dep < 1.2 ? 1 : 0), x, y, 2.4) : dp(R, v, x, y, 2.4);
-      if (hz) { const a = clamp((y - o.hazeTop) / (o.hazeBot - o.hazeTop), 0, 1) * o.hazeA, q = Math.floor(a * 4 + bay(x, y)) / 4; if (q > 0) c = mixu(c, hz, q); }
-      pb.u[y * W + x] = c;
-    }
-  }
-  return prof;
-}
-// a filled hill whose surface is lit along its top edge
-function hill(pb, prof, R, sun, haze, hazeA) { R = RU(R); const N = R.length - 1, hz = haze && pk(haze); for (let x = 0; x < pb.w; x++) { const t = Math.ceil(prof[x]), s = (prof[(x + 3) % pb.w] - prof[(x + pb.w - 3) % pb.w]) / 6, lit = clamp(-s * sun * 4, -1, 1); for (let y = Math.max(0, t); y < pb.h; y++) { const dep = y - prof[x]; let v = N * 0.45 + lit * 0.8 - Math.min(1.6, dep / 30) + (dep < 2 ? 1.3 : 0) + (pv2(x, y, 40, 77) - 0.5) * 0.8; let c = dp(R, v, x, y, 2.2); if (hz) c = mixu(c, hz, hazeA * clamp(dep / 40, 0.3, 1)); pb.u[y * pb.w + x] = c; } } }
 function pine(pb, cx, gy, h, R, sun, snow) {
   cx = Math.round(cx); gy = Math.round(gy); R = RU(R); snow = snow && RU(snow); const N = R.length - 1, tiers = Math.max(3, Math.round(h / 9)), th = Math.max(2, Math.round(h * 0.1));
   for (let j = -2; j < th; j++) { pb.s(cx, gy - j, R[0]); pb.s(cx - 1, gy - j, R[0]); }
@@ -109,219 +85,11 @@ function canopy(pb, cx, cy, r, R, lx, ly, seed, o) {
     let col = dp(R, v, x, y, 2.4); if (o.haze) col = mixu(col, o.haze, o.hazeA); pb.s(x, y, col);
   }
 }
-function rays(pb, x0, y0, ang0, len, n, col, a, seed, spread, angS) { const C = pk(col), rnd = rng(seed); for (let i = 0; i < n; i++) { const ang = ang0 + (rnd() - 0.5) * (angS || 0), sa = Math.sin(ang), ca = Math.cos(ang), off = (rnd() - 0.5) * spread, wd = 3 + rnd() * 12, al = a * (0.4 + rnd() * 0.6); for (let t = 0; t < len; t++) { const cx = x0 + off + t * sa, y = Math.round(y0 + t * ca), fa = al * (1 - t / len) * Math.min(1, t / 20); for (let q = -wd; q <= wd; q++) { const A = fa * (1 - Math.abs(q) / wd), X = Math.round(cx + q); if (A * 3 > bay(X, y)) pb.b(X, y, C, 0.2); } } } }
-function fog(pb, y0, y1, col, a, seed) { const C = pk(col); for (let y = Math.max(0, y0); y < Math.min(pb.h, y1); y++) { const t = (y - y0) / (y1 - y0); for (let x = 0; x < pb.w; x++) { const n = pf(x + y * 2.3, 10, 2, seed) - 0.5, A = clamp((t + n * 0.5) * a, 0, 1), q = Math.floor(A * 4 + bay(x, y)) / 4; if (q <= 0) continue; const k = y * pb.w + x, o = pb.u[k]; if ((o >>> 24) === 255) pb.u[k] = mixu(o, C, q); else { const oa = (o >>> 24) / 255, na = oa + q * (1 - oa); pb.u[k] = ((Math.round(na * 255) << 24) | ((oa > 0 ? mixu(o, C, q) : C) & 0xffffff)) >>> 0; } } } }
 // tapered spike (stalactite when dir=1 hangs down, stalagmite when dir=-1)
 function spire(pb, cx, y0, len, wd, R, dir, sun, rim) { R = RU(R); const N = R.length - 1; for (let j = 0; j < len; j++) { const t = j / len, w = wd * (1 - t) * (0.85 + 0.15 * Math.sin(j * 0.4 + cx)), y = y0 + j * dir; for (let q = -Math.ceil(w); q <= Math.ceil(w); q++) { if (Math.abs(q) > w) continue; const lit = -q / Math.max(1, w) * sun; let c = dp(R, N * 0.4 + lit * N * 0.35, cx + q, y, 2); if (rim && lit > 0.75) c = pk(rim); pb.s(cx + q, y, c); } } }
 function shard(pb, cx, gy, h, w, lean, C) { // crystal: C = [light, mid, dark, tip]
   for (let j = 0; j < h; j++) { const t = j / h, ww = w * (t < 0.75 ? 1 : (1 - t) / 0.25), x0 = cx + lean * j; for (let q = -Math.ceil(ww); q <= Math.ceil(ww); q++) { if (Math.abs(q) > ww) continue; const c = q < -ww * 0.35 ? C[0] : q > ww * 0.35 ? C[2] : C[1]; pb.s(Math.round(x0 + q), gy - j, c); } }
   pb.s(Math.round(cx + lean * h), gy - h, C[3]);
-}
-
-// ---------- backgrounds ----------
-// ---------- worlds 6-10: bolder, toy-like backdrops (Mario Wonder in spirit) ----------
-// a cartoon cloud with a face
-function faceCloud(pb, cx, cy, w, h, seed, R, eye) {
-  cloudBank(pb, cx, cy, w, h, R || ['#9ab8e8', '#c4d8f6', '#e6f0ff', '#ffffff', '#ffffff'], 0.3, -1, seed);
-  const ey = Math.round(cy - h * 0.42), eh = Math.max(3, Math.round(h * 0.12)), E = eye || '#1a1440';
-  for (const dx of [-0.09, 0.09]) { const ex = Math.round(cx + w * dx); for (let y = -eh; y <= eh; y++) for (let x = -2; x <= 2; x++) if (x * x / 5 + y * y / (eh * eh) <= 1) pb.s(ex + x, ey + y, E); pb.s(ex - 1, ey - eh + 1, '#ffffff'); pb.s(ex - 1, ey - eh + 2, '#ffffff'); }
-  for (const dx of [-0.16, 0.16]) { const bx = Math.round(cx + w * dx); for (let q = -2; q <= 2; q++) pb.b(bx + q, ey + eh + 2, '#ff8aa8', 0.6); }
-}
-// a toy hill: flat bold bands, a thick dark outline and a light lip along the top, optional polka dots
-function toonHill(pb, prof, A, Bc, O, band, dots, seed) {
-  const a = pk(A), b = pk(Bc), o = pk(O), lip = mixu(a, pk('#ffffff'), 0.45), dk = pk('#000000');
-  for (let x = 0; x < pb.w; x++) { const t = Math.ceil(prof[x]); for (let y = Math.max(0, t); y < pb.h; y++) { const dep = y - t; let c; if (dep < 2) c = o; else if (dep < 4) c = lip; else { c = band && Math.floor((x + y * 0.7) / band) % 2 ? b : a; c = mixu(c, dk, clamp((dep - 30) / 260, 0, 0.35)); } pb.u[y * pb.w + x] = c; } }
-  if (dots) { const r = rng(seed); for (let i = 0; i < pb.w / 18; i++) { const x = r() * pb.w | 0, y = prof[x] + 12 + r() * 70, rr = 3 + r() * 5; for (let yy = -rr; yy <= rr; yy++) for (let xx = -rr; xx <= rr; xx++) if (xx * xx + yy * yy <= rr * rr && y + yy > prof[(x + xx + pb.w) % pb.w] + 6) pb.s(x + xx, y + yy, dots); } }
-}
-// a round lollipop tree with a swirl
-function lolly(pb, x, gy, r, A, Bc, O, trunk) {
-  for (let y = gy - r; y <= gy; y++) for (let q = -2; q <= 2; q++) pb.s(x + q, y, q === -2 || q === 2 ? O : trunk);
-  const cy = gy - r * 1.6;
-  for (let y = -r - 2; y <= r + 2; y++) for (let q = -r - 2; q <= r + 2; q++) { const d = Math.hypot(q, y); if (d > r + 1.5) continue; if (d > r - 0.5) { pb.s(x + q, cy + y, O); continue; } const ang = Math.atan2(y, q) + d * 0.35; let c = Math.sin(ang * 2) > 0 ? A : Bc; if (q < -r * 0.3 && y < -r * 0.3 && d > r * 0.55 && d < r * 0.8) c = '#ffffff'; pb.s(x + q, cy + y, c); }
-}
-function bolt(pb, x, y0, y1, seed, C, glow) {
-  const r = rng(seed); let xx = x; const pts = []; for (let y = y0; y < y1; y += 6 + r() * 10) { pts.push([xx, y]); xx += (r() - 0.5) * 28; }
-  for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = pts[i], [c, d] = pts[i + 1], n = Math.max(Math.abs(c - a), Math.abs(d - b)) | 0; for (let k = 0; k <= n; k++) { const px = a + (c - a) * k / n, py = b + (d - b) * k / n; for (let q = -6; q <= 6; q++) pb.b(px + q, py, glow, 0.08 * (1 - Math.abs(q) / 6)); pb.s(px, py, C); pb.s(px + 1, py, C); pb.s(px - 1, py, '#ffffff'); } if (r() < 0.35) { let bx = c, by = d; for (let k = 0; k < 14; k++) { bx += r() < 0.5 ? 1 : -1; by += 1; pb.s(bx, by, C); } } }
-}
-function wonderBG(th, sky, add) {
-  let weather = 'snow', vf = 0.5, top;
-  if (th === 5) { // Frostbite Summit: a bright, sparkling winter day
-    weather = 'snow';
-    const st = [[0, '#1e7ae6'], [110, '#3aa0fa'], [210, '#74c8ff'], [290, '#b4e6ff'], [360, '#eefaff']]; skyGrad(sky, st); top = st[0][1];
-    rings(sky, 1010, 70, 22, 120, '#fff6c0', 0.4, 6); orb(sky, 1010, 70, 22, ['#ffd860', '#ffea90', '#fff8d0', '#ffffff'], -0.3, -0.5);
-    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; for (let t = 30; t < 52; t++) sky.b(1010 + Math.cos(a) * t, 70 + Math.sin(a) * t, '#fff6c0', 0.35); }
-    const A = layer(); range(A, { base: 300, amp: 170, cells: 5, seed: 501, sharp: true, sun: 1, R: ['#4a74c8', '#5a88d8', '#6e9ee6', '#88b6f0', '#a8d0fa'], snowR: ['#a0cfff', '#c2e2ff', '#e0f2ff', '#f4fbff', '#ffffff'], snowLine: 300, haze: '#c8ecff', hazeTop: 200, hazeBot: 320, hazeA: 0.6 });
-    [[200, 120, 190, 46], [620, 80, 220, 54], [1100, 150, 170, 42]].forEach(([x, y, w, h], i) => faceCloud(A, x, y, w, h, 510 + i)); add(A, 0.05);
-    const B = layer(), hp = new Float32Array(TW); for (let x = 0; x < TW; x++) hp[x] = 300 - pf(x, 6, 2, 521) * 70; toonHill(B, hp, '#e8f6ff', '#d6eeff', '#5a8ad8', 0, '#bfe0ff', 522);
-    let r = rng(523); for (let x = 20; x < TW; x += 50 + r() * 90) { if (r() < 0.5) lolly(B, x, hp[x | 0] + 4, 9 + r() * 6, '#ff6a9a', '#ffffff', '#7a2a5a', '#c88a6a'); else for (let k = 0; k < 3; k++) shard(B, x + (k - 1) * 6, hp[x | 0] + 4, 14 + r() * 22, 2.6, (k - 1) * 0.15, ['#ffffff', '#9ae0ff', '#3aa0e0', '#ffffff']); }
-    add(B, 0.15);
-    const C = layer(), cp = new Float32Array(TW); for (let x = 0; x < TW; x++) cp[x] = 342 - pf(x, 9, 2, 531) * 44; toonHill(C, cp, '#7ad0ff', '#94dcff', '#245aa8', 18, 0, 0);
-    r = rng(532); for (let x = 10; x < TW; x += 26 + r() * 40) pine(C, x, cp[x | 0] + 3, 22 + r() * 26, ['#0e4a6a', '#14607a', '#1e7a8a', '#2e949a'], 1, ['#bfe6ff', '#e6f6ff', '#ffffff']); add(C, 0.32);
-  } else if (th === 6) { // Haunted Hollow: a big green moon over a crooked graveyard
-    weather = 'motes';
-    const st = [[0, '#0e0620'], [110, '#22104a'], [210, '#3e1a70'], [280, '#6a2688'], [330, '#9a3c90'], [360, '#c45c98']]; skyGrad(sky, st); top = st[0][1];
-    let r = rng(601); for (let i = 0; i < 260; i++) { const x = r() * TW | 0, y = Math.pow(r(), 1.4) * 260 | 0; sky.s(x, y, r() < 0.2 ? '#ffffff' : '#a888e8'); }
-    rings(sky, 700, 112, 46, 140, '#c8ff9a', 0.32, 7); orb(sky, 700, 112, 46, ['#9ad46a', '#c4ec8a', '#e4fab0', '#f8ffd8'], -0.4, -0.4);
-    [[-14, -8, 8], [12, 10, 6], [-4, 18, 5], [18, -14, 4]].forEach(([a, b, rr]) => orb(sky, 700 + a, 112 + b, rr, ['#8ac05a', '#a8d878'], 0.5, 0.5));
-    const A = layer(), hp = new Float32Array(TW); for (let x = 0; x < TW; x++) hp[x] = 290 - pf(x, 4, 3, 611) * 60; hill(A, hp, ['#1a0c34', '#22103e', '#2c1448', '#381a56', '#462064'], 1);
-    for (const cx of [260, 940]) { const gy = hp[cx] + 4, C1 = '#120824', W1 = '#ffd860'; const tw = [[-46, 70, 12], [-20, 110, 16], [10, 90, 14], [40, 64, 10]];
-      for (const [dx, hh, ww] of tw) { const x0 = cx + dx; A.r(x0 - ww, gy - hh, ww * 2, hh, C1); for (let k = 0; k < ww + 6; k++) A.r(x0 - ww - 3 + k, gy - hh - (ww + 6 - k) * 1.6, 1, (ww + 6 - k) * 1.6, C1), A.r(x0 + ww + 3 - k, gy - hh - (ww + 6 - k) * 1.6, 1, (ww + 6 - k) * 1.6, C1); for (let wy = gy - hh + 10; wy < gy - 12; wy += 16) if (h2(x0, wy) < 0.6) { A.r(x0 - 3, wy, 6, 8, W1); A.r(x0 - 3, wy, 6, 2, '#fff0a0'); rings(A, x0, wy + 4, 2, 16, '#ffd860', 0.18, 3); } } }
-    add(A, 0.06);
-    const B = layer(); r = rng(621); const TR = '#1a0a30';
-    const branch = (x, y, ang, len, w, d) => { for (let t = 0; t < len; t++) { const a = ang + Math.sin(t * 0.08 + d) * 0.4; x += Math.sin(a); y -= Math.cos(a); for (let q = -w; q <= w; q++) B.s(x + q, y, TR); } if (d < 4 && len > 6) { branch(x, y, ang - 0.6 - r() * 0.4, len * 0.62, Math.max(0, w - 1), d + 1); branch(x, y, ang + 0.5 + r() * 0.4, len * 0.6, Math.max(0, w - 1), d + 1); } else { for (let k = 0; k < 6; k++) B.s(x + k * 0.6, y - k * 0.3 + (k > 3 ? k - 3 : 0), TR); } };
-    for (let i = 0; i < 6; i++) { const x = i * 220 + r() * 120; branch(x, 372, (r() - 0.5) * 0.3, 90 + r() * 60, 4, 0); }
-    for (let i = 0; i < 14; i++) { const x = r() * TW, y = 120 + r() * 140; rings(B, x, y, 2, 18, '#7aff9a', 0.25, 4); B.r(x - 2, y - 2, 4, 4, '#c8ffb0'); }
-    add(B, 0.15);
-    const C = layer(), cp = new Float32Array(TW); for (let x = 0; x < TW; x++) cp[x] = 336 - pf(x, 10, 2, 631) * 40; toonHill(C, cp, '#2e1c56', '#36226a', '#0c0620', 22, 0, 0);
-    r = rng(632); for (let x = 20; x < TW; x += 30 + r() * 60) { const gy = cp[x | 0] + 4, hh = 12 + r() * 10, ww = 6 + r() * 4; for (let y = 0; y < hh; y++) for (let q = -ww; q <= ww; q++) { const top_ = y > hh - ww && Math.hypot(q, y - (hh - ww)) > ww; if (top_) continue; C.s(x + q, gy - y, q < -ww + 2 ? '#8a7ab0' : q > ww - 2 ? '#3a2c5a' : '#6a5a90'); } C.r(x - 2, gy - hh + 4, 5, 1, '#3a2c5a'); C.r(x, gy - hh + 2, 1, 6, '#3a2c5a'); }
-    fog(C, 320, 360, '#6aff9a', 0.4, 633); add(C, 0.32);
-  } else if (th === 7) { // Glimmer Depths: a mossy grotto of giant spotted mushrooms and sunbeams
-    weather = 'motes'; vf = 0;
-    const st = [[0, '#040e0a'], [100, '#0a1c14'], [200, '#12301e'], [290, '#1c4428'], [360, '#24522e']]; skyGrad(sky, st); top = st[0][1];
-    rays(sky, 380, 0, -0.32, 380, 6, '#f0ffb0', 0.75, 701, 140); rays(sky, 980, 0, 0.18, 380, 5, '#d8ffb0', 0.6, 702, 120);
-    const A = layer(); let r = rng(711); const MO = ['#081a10', '#0e2818', '#163a20', '#22502a', '#3a7a34'];
-    for (let x = 0; x < TW; x++) { const t = 22 + pf(x, 9, 3, 712) * 60, b = 312 - pf(x, 7, 3, 713) * 50; for (let y = 0; y < t; y++) A.s(x, y, y > t - 3 ? MO[4] : y > t - 6 ? MO[3] : MO[1]); for (let y = Math.floor(b); y < TH; y++) A.s(x, y, y < b + 3 ? MO[4] : MO[1]); }
-    for (let i = 0; i < 40; i++) { const x = r() * TW, len = 20 + r() * 100; let xx = x; const t0 = 22 + pf(x, 9, 3, 712) * 60; for (let j = 0; j < len; j++) { xx += Math.sin(j * 0.12 + i) * 0.3; A.s(xx, t0 + j, MO[3]); if (j % 6 === 2) { A.s(xx - 1, t0 + j, '#5aa040'); A.s(xx - 2, t0 + j - 1, '#5aa040'); } if (j % 6 === 5) { A.s(xx + 1, t0 + j, '#4a9038'); A.s(xx + 2, t0 + j - 1, '#4a9038'); } } }
-    add(A, 0.05);
-    const B = layer(); r = rng(721); const CAPS = [['#7a0a14', '#c8202a', '#f04a4a', '#ffffff'], ['#0a4a5a', '#1a8a9a', '#3ad0d0', '#fff6a0'], ['#4a1a6a', '#8a3ab0', '#c86ae8', '#ffd0ff']];
-    for (let i = 0; i < 9; i++) { const x = i * 142 + r() * 70, h = 70 + r() * 120, cw = 26 + r() * 30, C_ = CAPS[r() * 3 | 0], base = 372, capY = base - h;
-      for (let j = 0; j < h; j++) for (let q = -6; q <= 6; q++) B.s(x + q, base - j, q < -4 ? '#3a2a1a' : q > 4 ? '#8a7a5a' : q < -1 ? '#e8dcb0' : '#fff4d0');
-      for (let y = -cw * 0.75; y <= 4; y++) for (let q = -cw - 2; q <= cw + 2; q++) { const e = (q * q) / (cw * cw) + (y * y) / (y < 0 ? cw * cw * 0.5 : 16); if (e > 1.08) continue; const X = Math.round(x + q), Y = Math.round(capY + y); if (e > 0.88) { B.s(X, Y, '#1a0a10'); continue; } if (y > 1) { B.s(X, Y, '#d8c8a0'); continue; } let c = q < -cw * 0.3 && y < -cw * 0.25 ? C_[2] : q > cw * 0.4 ? C_[0] : C_[1]; B.s(X, Y, c); }
-      for (let k = 0; k < 5; k++) { const sx = x + (r() - 0.5) * cw * 1.4, sy = capY - r() * cw * 0.5, sr = 3 + r() * 4; for (let yy = -sr; yy <= sr; yy++) for (let q = -sr; q <= sr; q++) if (q * q + yy * yy <= sr * sr) { const X = Math.round(sx + q), Y = Math.round(sy + yy); const e = ((X - x) ** 2) / (cw * cw) + ((Y - capY) ** 2) / (cw * cw * 0.5); if (Y < capY && e < 0.8) B.s(X, Y, C_[3]); } }
-      rings(B, x, capY - 4, cw * 0.3, cw * 1.6, C_[2], 0.08, 3); }
-    fog(B, 250, 360, '#2a6a3a', 0.5, 722); add(B, 0.15);
-    const C = layer(), cp = new Float32Array(TW); for (let x = 0; x < TW; x++) cp[x] = 344 - pf(x, 12, 2, 731) * 40; toonHill(C, cp, '#2e7a34', '#38883a', '#0a2a10', 0, '#246a2c', 732);
-    r = rng(733); for (let x = 10; x < TW; x += 18 + r() * 30) { const gy = cp[x | 0] + 3, hh = 6 + r() * 8, C_ = CAPS[r() * 3 | 0]; C.r(x - 1, gy - hh, 3, hh, '#fff4d0'); for (let q = -5; q <= 5; q++) for (let y = 0; y < 4; y++) if (Math.abs(q) < 6 - y) C.s(x + q, gy - hh - y, y === 3 || Math.abs(q) === 5 - y ? '#1a0a10' : C_[1]); C.s(x - 2, gy - hh - 2, C_[3]); C.s(x + 2, gy - hh - 1, C_[3]); rings(C, x, gy - hh, 1, 10, C_[2], 0.12, 3); }
-    add(C, 0.32);
-  } else if (th === 8) { // Thunder Spires: storm clouds, lightning and striped towers
-    weather = 'rain';
-    const st = [[0, '#080a1e'], [110, '#141a3c'], [210, '#222a58'], [290, '#343c70'], [360, '#4c5288']]; skyGrad(sky, st); top = st[0][1];
-    const SC = ['#14182e', '#1e2440', '#2c3456', '#3e4a70', '#6a76a0', '#a8b4d8'];
-    const A = layer(); [[160, 150, 340, 90], [620, 120, 380, 100], [1080, 160, 330, 86]].forEach(([x, y, w, h], i) => cloudBank(A, x, y, w, h, SC, 0.2, -1, 801 + i));
-    bolt(A, 420, 150, 340, 811, '#fff8a0', '#ffe860'); bolt(A, 880, 170, 330, 812, '#f0f0ff', '#a8c8ff'); add(A, 0.05);
-    const B = layer(); let r = rng(821);
-    for (let i = 0; i < 6; i++) { const x = i * 220 + 60 + r() * 100, h = 140 + r() * 120, w = 12 + r() * 8, base = 372, top_ = base - h, sA = r() < 0.5 ? ['#e8b020', '#283060'] : ['#d84a4a', '#f4f0f8'];
-      for (let y = top_; y < base; y++) for (let q = -w; q <= w; q++) { let c = Math.floor((y + q * 0.6) / 10) % 2 ? sA[0] : sA[1]; if (q < -w + 2) c = '#0c0e1e'; else if (q > w - 3) c = mixh(c, '#0c0e1e', 0.45); else if (q < -w + 5) c = mixh(c, '#ffffff', 0.25); B.s(x + q, y, c); }
-      for (let k = 0; k < w + 8; k++) { const hh = (w + 8 - k) * 2.2; B.r(x - w - 4 + k, top_ - hh, 1, hh, k < 3 ? '#0c0e1e' : '#3a4478'); B.r(x + w + 4 - k, top_ - hh, 1, hh, '#283058'); }
-      const fy = top_ - (w + 8) * 2.2; B.r(x, fy - 20, 2, 22, '#c8c8d8'); for (let k = 0; k < 14; k++) B.r(x + 2 + k, fy - 20 + Math.round(Math.sin(k * 0.5) * 2), 1, 7 - k * 0.3, '#e84a4a');
-      for (let wy = top_ + 14; wy < base - 20; wy += 28) { B.r(x - 3, wy, 6, 9, '#0c0e1e'); B.r(x - 2, wy + 1, 4, 7, '#ffd860'); } }
-    add(B, 0.15);
-    const C = layer(); [[100, 382, 300, 70], [460, 390, 340, 60], [840, 380, 300, 74], [1180, 388, 260, 60]].forEach(([x, y, w, h], i) => cloudBank(C, x, y, w, h, SC, 0.2, -1, 831 + i)); add(C, 0.36);
-  } else { // Molten Core: the castle furnace, with lavafalls pouring into a glowing pit
-    weather = 'embers';
-    const st = [[0, '#120404'], [140, '#220806'], [250, '#3e0e06'], [320, '#6a1a06'], [360, '#a02c08']]; skyGrad(sky, st); top = st[0][1];
-    const A = layer(), BR = RU(['#1a0806', '#260c08', '#34120a', '#46180c', '#5c2210']);
-    for (let y = 0; y < TH; y++) { const row = Math.floor(y / 14), off = row % 2 ? 14 : 0; for (let x = 0; x < TW; x++) { const lx = (x + off) % 28, ly = y % 14, glow = clamp((y - 120) / 240, 0, 1); let c; if (lx === 0 || ly === 0) c = pk('#0a0302'); else { c = dp(BR, 1 + glow * 2.6 + (h2(Math.floor((x + off) / 28), row) - 0.5) * 1.2 - (ly > 11 ? 0.8 : 0) + (lx < 3 ? 0.6 : 0), x, y, 2); } A.u[y * TW + x] = c; } }
-    for (const ax of [180, 520, 860, 1160]) { for (let y = 60; y < 170; y++) for (let q = -18; q <= 18; q++) { const top_ = 78 - Math.sqrt(Math.max(0, 324 - q * q)); if (y < top_ + 2) continue; A.s(ax + q, y, Math.abs(q) > 15 || y < top_ + 4 ? '#0a0302' : y > 150 ? '#ff8a2a' : mixh('#3a0c06', '#c8400e', (y - 80) / 90)); } }
-    add(A, 0.06);
-    const B = layer(); let r = rng(921);
-    for (let i = 0; i < 5; i++) { const x = i * 260 + 90 + r() * 120, w = 12 + r() * 18; for (let y = 0; y < TH; y++) { for (let q = -w - 14; q <= w + 14; q++) { const d = Math.abs(q) - w; if (d > 0) { B.b(x + q, y, '#ff6a1a', 0.18 * (1 - d / 14)); continue; } const s = Math.floor((y * 0.5 - q * 0.3 + i * 7) / 6) % 3; B.s(x + q, y, Math.abs(q) > w - 2 ? '#c8300c' : s === 0 ? '#ffe070' : s === 1 ? '#ffb030' : '#ff8a1a'); } } rings(B, x, 352, w, w * 4, '#ffd060', 0.35, 5); }
-    for (let i = 0; i < 8; i++) { const x = r() * TW, len = 40 + r() * 120; for (let y = 0; y < len; y += 4) { B.r(x - 1, y, 3, 3, '#1a0a08'); B.s(x, y + 1, '#5a3a30'); } }
-    add(B, 0.15);
-    const C = layer(); for (let y = 330; y < TH; y++) for (let x = 0; x < TW; x++) { const w = Math.sin((x + y) * 0.07) * 2; C.s(x, y, y < 334 + w ? '#fff0a0' : y < 340 + w ? '#ffb030' : '#e8601a'); }
-    r = rng(931); for (let x = 0; x < TW; x += 150 + r() * 160) { const w = 20 + r() * 14, h = 90 + r() * 120; for (let y = TH - h; y < 334; y++) for (let q = -w; q <= w; q++) { const ly = (y - (TH - h)) % 12; C.s(x + q, y, q < -w + 2 || q > w - 2 || ly === 0 ? '#0a0302' : q > w * 0.4 ? '#24100c' : '#3a1a10'); } for (let q = -w - 4; q <= w + 4; q++) for (let y = 0; y < 8; y++) C.s(x + q, TH - h - y, y === 7 || Math.abs(q) > w + 2 ? '#0a0302' : '#4a2214'); }
-    add(C, 0.32);
-  }
-  return { weather, vf, top };
-}
-
-const BG = {};
-function layer() { return PB(TW, TH, true); }
-// Each of worlds 6–10 has its own hand-painted backdrop in wonderBG().
-function buildBG(th) {
-  if (BG[th]) return BG[th];
-  const sky = PB(TW, TH, true), L = []; let weather = 'snow', vf = 0.5, top;
-  const add = (pb, f) => L.push({ pb, f });
-  if (th >= 5) { const o = wonderBG(th, sky, add); return BG[th] = { sky: sky.cv(), top: o.top, layers: L.map(l => ({ c: l.pb.cv(), f: l.f })), weather: o.weather, vf: o.vf }; }
-  if (th === 0) { // Snowpeak: twilight alpine
-    const st = [[0, '#0c0a26'], [60, '#16123c'], [120, '#261c58'], [175, '#3c2672'], [220, '#5a3084'], [262, '#82398e'], [298, '#b04e8e'], [330, '#dc7488'], [360, '#f4a088']]; skyGrad(sky, st); top = st[0][1];
-    let r = rng(11); for (let i = 0; i < 320; i++) { const x = r() * TW | 0, y = Math.pow(r(), 1.6) * 250 | 0, v = r(); sky.s(x, y, v > 0.92 ? '#ffffff' : v > 0.6 ? '#d0c6ff' : '#8a7ad0'); if (v > 0.985) { sky.s(x + 1, y, '#a898e8'); sky.s(x - 1, y, '#a898e8'); sky.s(x, y + 1, '#a898e8'); sky.s(x, y - 1, '#a898e8'); } }
-    for (let x = 0; x < TW; x++) { const yb = 92 + pf(x, 5, 3, 21) * 56, hg = 34 + pf(x, 9, 2, 24) * 46, a = Math.pow(pf(x, 12, 3, 22), 1.3) * (0.72 + 0.28 * pv(x, 200, 23)); for (let y = Math.ceil(yb - hg); y <= yb + 1; y++) { const t = clamp((yb - y) / hg, 0, 1), A = a * Math.pow(1 - t, 1.2) * (t < 0.06 ? 1.4 : 1); if (!(A > 0.06)) continue; const q = Math.ceil(A * 4) / 4; sky.b(x, y, t < 0.12 ? '#a8ffd8' : t < 0.45 ? '#4ae0b8' : '#7a5ae8', q * 0.5); } }
-    rings(sky, 470, 80, 16, 64, '#d8c8ff', 0.32, 6); orb(sky, 470, 80, 16, ['#9a8ac0', '#c4b6e0', '#e6dcf6', '#fffaf2'], 0.7, -0.4); [[-6, -4, 3], [5, 3, 4], [-2, 8, 2], [7, -7, 2]].forEach(([a, b, rr]) => orb(sky, 470 + a, 80 + b, rr, ['#a898c8', '#c8bce0'], -0.5, -0.5));
-    const A = layer(); range(A, { base: 300, amp: 205, cells: 5, seed: 31, sharp: true, sun: 1, R: ['#2a2460', '#383076', '#4a408c', '#6252a4', '#806cbc'], snowR: ['#6e68ac', '#9890cc', '#c4b8e6', '#ecd6ee', '#fff2f4'], snowLine: 205, haze: '#b8709c', hazeTop: 190, hazeBot: 310, hazeA: 0.8 });
-    cloudBank(A, 260, 240, 300, 24, ['#5a3a7a', '#7a4a88', '#9c5e96', '#c27a9e', '#e4a0aa'], -0.3, 1, 5); cloudBank(A, 900, 252, 340, 22, ['#5a3a7a', '#7a4a88', '#9c5e96', '#c27a9e', '#e4a0aa'], -0.3, 1, 6); add(A, 0.05);
-    const B = layer(); range(B, { base: 326, amp: 130, cells: 9, seed: 41, sharp: true, sun: 1, R: ['#18143c', '#201a4c', '#2c2260', '#3c2e76', '#523e8e'], snowR: ['#565492', '#827eba', '#b0a8da', '#dacdee', '#f6ecfa'], snowLine: 250, haze: '#6e4a8e', hazeTop: 250, hazeBot: 340, hazeA: 0.7 }); fog(B, 296, 360, '#7a5294', 0.6, 3); add(B, 0.14);
-    const C = layer(), hp = new Float32Array(TW); for (let x = 0; x < TW; x++) hp[x] = 336 - pf(x, 10, 3, 51) * 44; hill(C, hp, ['#22204e', '#2e2c66', '#42407e', '#5e5c9c', '#8482bc'], 1);
-    r = rng(52); for (let x = 0; x < TW; x += 5 + r() * 9) pine(C, x, hp[x | 0] + 3, 16 + r() * 30, ['#0a0820', '#121030', '#1c1a44', '#282858'], 1, ['#7c7ab4', '#b4b0dc', '#e2dff6']); add(C, 0.3);
-    const D = layer(); r = rng(61); for (let x = 30; x < TW; x += 120 + r() * 160) pine(D, x, 372, 80 + r() * 50, ['#06041a', '#0c0a24', '#141232', '#1c1a42'], 1, ['#3a3870', '#5a5890']); add(D, 0.5);
-  } else if (th === 1) { // Autumn Woods: golden hour
-    weather = 'leaves';
-    const st = [[0, '#3e3c8a'], [55, '#5a4c9e'], [110, '#7e58aa'], [160, '#aa64aa'], [205, '#d6769e'], [245, '#f29090'], [285, '#ffae8a'], [325, '#ffcc8e'], [360, '#ffe2a2']]; skyGrad(sky, st); top = st[0][1];
-    const SX = 400, SY = 262; rings(sky, SX, SY, 20, 110, '#ffe2a4', 0.45, 7);
-    const CR_ = ['#4e4488', '#74509a', '#a25c9a', '#d07294', '#f29492', '#ffba9c', '#ffdab2', '#fff2d8'];
-    [[110, 100, 280, 72], [560, 64, 320, 84], [330, 184, 210, 46], [760, 160, 230, 56], [1010, 96, 280, 70], [1180, 200, 200, 46]].forEach(([x, y, w, h], i) => cloudBank(sky, x, y, w, h, CR_, SX - x, SY - y, 70 + i));
-    orb(sky, SX, SY, 20, ['#ffd890', '#ffeab4', '#fff8e0', '#ffffff'], 0, 0);
-    const A = layer(); range(A, { base: 304, amp: 150, cells: 6, seed: 81, sharp: true, sun: -1, R: ['#4a3c80', '#5e4890', '#7854a0', '#9c64a4', '#c87ea0'], snowR: ['#8a74b0', '#b48cbc', '#e0aac0', '#ffd0c8', '#fff0e0'], snowLine: 180, haze: '#f0a0a0', hazeTop: 215, hazeBot: 310, hazeA: 0.85 }); fog(A, 268, 316, '#ffb4a0', 0.55, 4); add(A, 0.05);
-    const B = layer(), hp = new Float32Array(TW); for (let x = 0; x < TW; x++) hp[x] = 322 - pf(x, 8, 3, 91) * 48; hill(B, hp, ['#5a3a6a', '#74466e', '#94566e', '#b86c6e', '#d88870'], -1, '#f4a898', 0.35);
-    let r = rng(92); const HR = [['#6a3a62', '#8c4a60', '#b45e5e', '#d8785a', '#f09a64'], ['#7a4a5a', '#9c6058', '#c48050', '#e6a456', '#fcc870'], ['#5a3c64', '#7a4a66', '#a45a66', '#cc6e62', '#ec8c6a']];
-    for (let x = 0; x < TW; x += 6 + r() * 8) { const rr = 6 + r() * 7; canopy(B, x, hp[x | 0] - rr * 0.4, rr, HR[r() * 3 | 0], 1, -0.6, 900 + x | 0, { haze: pk('#f4a898'), hazeA: 0.3 }); }
-    fog(B, 312, 360, '#ffc4a0', 0.5, 5); add(B, 0.14);
-    const C = layer(), cp = new Float32Array(TW); for (let x = 0; x < TW; x++) cp[x] = 356 - pf(x, 12, 3, 101) * 42;
-    const VR = [['#4a1e2a', '#7a2e2a', '#b04a2a', '#e07432', '#ffa848', '#ffd476'], ['#3e1426', '#6a1e2a', '#9e2c2c', '#d24a34', '#f47a4a', '#ffb070'], ['#4e2a22', '#7e4826', '#b8742a', '#e8a434', '#ffd050', '#fff090'], ['#141e2a', '#1e3236', '#2a4a40', '#3e664a', '#5a8450', '#7aa058']];
-    r = rng(102); for (let x = 0; x < TW; x += 14 + r() * 18) { const rr = 12 + r() * 13, gy = cp[x | 0]; C.r(x - 1, gy - rr, 3, rr + 30, '#2a1420'); C.r(x - 1, gy - rr, 1, rr + 30, '#4a2430'); canopy(C, x, gy - rr * 1.1, rr, VR[r() < 0.12 ? 3 : r() * 3 | 0], 1, -0.6, 1000 + x | 0); }
-    hill(C, cp.map(v => v + 16), ['#3a1a2a', '#4e2430', '#683036', '#86403a', '#a4563e'], -1); add(C, 0.3);
-  } else if (th === 2) { // Crystal Caves: bioluminescent
-    weather = 'motes'; vf = 0;
-    const st = [[0, '#020309'], [90, '#040a16'], [170, '#071626'], [240, '#0a2434'], [300, '#0d3040'], [360, '#0a2030']]; skyGrad(sky, st); top = st[0][1];
-    rays(sky, 300, 0, -0.18, 360, 5, '#5ae8d0', 0.55, 7, 160); rays(sky, 900, 0, 0.12, 360, 4, '#7af0ff', 0.45, 8, 140);
-    const A = layer(); let r = rng(111); const AR = ['#03070f', '#061019', '#0a1826', '#0e2232', '#133040'];
-    for (let x = 0; x < TW; x++) { const t = 14 + pf(x, 10, 3, 112) * 46, b = 318 - pf(x, 8, 3, 113) * 60; for (let y = 0; y < t; y++) A.s(x, y, y > t - 2 ? AR[3] : AR[1]); for (let y = Math.floor(b); y < TH; y++) A.s(x, y, y < b + 2 ? AR[3] : AR[1]); }
-    for (let i = 0; i < 26; i++) { const x = r() * TW; spire(A, x, 20 + pf(x, 10, 3, 112) * 40, 30 + r() * 110, 4 + r() * 12, AR, 1, 1, '#1e5a66'); }
-    for (let i = 0; i < 20; i++) { const x = r() * TW; spire(A, x, 320 - pf(x, 8, 3, 113) * 60, 20 + r() * 90, 5 + r() * 14, AR, -1, 1, '#1e5a66'); }
-    fog(A, 110, 300, '#0e3a48', 0.45, 9); add(A, 0.05);
-    const B = layer(); r = rng(121); const GOLD = ['#2a1e14', '#5a4220', '#9a7230', '#d0a648', '#f6d470', '#fff6b0'], TEAL = ['#082a34', '#0e4a52', '#16766e', '#2aa890', '#64dcb8', '#c0fff0'];
-    for (let i = 0; i < 11; i++) { const x = i * 116 + r() * 60, h = 90 + r() * 150, cw = 24 + r() * 40, gold = r() < 0.45, base = 372, bend = (r() - 0.5) * 50, capY = base - h; let px = x, py = base;
-      for (let j = 0; j <= h; j++) { const t = j / h, xx = x + bend * t * t, w = 2 + (1 - t) * 3; for (let q = -w; q <= w; q++) B.s(xx + q, base - j, q < -w + 1.5 ? '#2a8a8a' : q > w - 1 ? '#040c12' : '#0a1c26'); px = xx; py = base - j; }
-      const cx = px, CRm = RU(gold ? GOLD : TEAL); rings(B, cx, capY + 4, cw * 0.4, cw * 1.3, gold ? '#ffd870' : '#5affd0', 0.1, 3);
-      for (let y = -10; y <= 3; y++) for (let x2 = -cw; x2 <= cw; x2++) { const e = (x2 * x2) / (cw * cw) + (y * y) / (y < 0 ? 100 : 9); if (e > 1) continue; if (y >= 0) { B.s(cx + x2, capY + y, y > 1 ? '#06141c' : (gold ? '#ffe890' : '#9affe0')); continue; } B.s(cx + x2, capY + y, dp(CRm, 5 * clamp(0.25 + (-x2 / cw) * 0.35 + (-y / 10) * 0.45, 0, 1) + (h2(x2 >> 1, y + i * 9) - 0.5) * 0.8, cx + x2, capY + y, 2.2)); }
-    }
-    fog(B, 240, 360, '#0c3a46', 0.55, 10); add(B, 0.14);
-    const C = layer(); r = rng(131); const CYC = ['#d6ffff', '#6af0ff', '#1aa8d0', '#ffffff'], MAG = ['#ffd6ff', '#f070e8', '#a030a8', '#ffffff'];
-    const fp = new Float32Array(TW); for (let x = 0; x < TW; x++) fp[x] = 350 - pf(x, 14, 3, 132) * 40; hill(C, fp, ['#02050b', '#050c16', '#0a1626', '#10243a', '#1a3a50'], 1);
-    for (let i = 0; i < 16; i++) { const x = r() * TW, gy = fp[x | 0] + 4, mag = r() < 0.35, CC_ = mag ? MAG : CYC; const DC = CC_.map(c => hex(mixu(pk(c), pk('#0a2232'), 0.45))); rings(C, x, gy - 10, 4, 30, CC_[1], 0.12, 4); for (let k = 0; k < 3 + (r() * 3 | 0); k++) shard(C, x + (k - 2) * 4 + r() * 3, gy, 6 + r() * 16, 1.5 + r() * 1.5, (k - 2) * 0.12, DC); }
-    for (let i = 0; i < 14; i++) { const x = r() * TW, len = 20 + r() * 90; let xx = x; for (let j = 0; j < len; j++) { xx += Math.sin(j * 0.15 + i) * 0.25; C.s(xx, j, j % 7 === 3 ? '#2a8a7a' : '#0e2a30'); } C.s(xx, len, '#9affd0'); C.s(xx, len + 1, '#5affb0'); }
-    add(C, 0.3);
-  } else if (th === 3) { // Sky Ruins: bright day
-    weather = 'sparkle';
-    const st = [[0, '#1a46b8'], [80, '#2860d0'], [150, '#3c80e6'], [215, '#5ea2f4'], [270, '#8cc4fa'], [320, '#bcdffd'], [360, '#e4f4ff']]; skyGrad(sky, st); top = st[0][1];
-    rings(sky, 520, 62, 14, 70, '#fff8d8', 0.26, 5); orb(sky, 520, 62, 14, ['#fff0b0', '#fffad8', '#ffffff'], 0, 0);
-    const CL = ['#5a78c0', '#7c96d2', '#a2b6e2', '#c8d8f0', '#e8f0fa', '#ffffff'];
-    const A = layer(); [[120, 300, 360, 110], [520, 286, 300, 140], [880, 310, 380, 100], [1150, 296, 300, 120]].forEach(([x, y, w, h], i) => cloudBank(A, x, y, w, h, CL, 0.5, -0.8, 150 + i, { haze: pk('#a8d0f8'), hazeA: 0.4 }));
-    for (let x = 0; x < TW; x++) for (let y = 300; y < TH; y++) A.s(x, y, dp(RU(['#8ab4e4', '#a2c6ee', '#bcd8f6']), 2 - (y - 300) / 40 + (pf(x, 20, 2, 151) - 0.5) * 1.5, x, y, 2));
-    add(A, 0.04);
-    const island = (pb, cx, cy, w, ruin, haze, hzA, seed) => { const r = rng(seed), rock = RU(['#4a2e34', '#6a4240', '#8c5c4c', '#b0785a', '#d09a6c', '#ecc48c']), grass = RU(['#2e6a3a', '#3e8a3a', '#62b042', '#94d050', '#d0f070']), H = pk(haze);
-      const dep = []; for (let x = -w; x <= w; x++) dep.push(Math.round(Math.pow(1 - Math.abs(x / w), 0.8) * w * 0.85 * (0.75 + 0.25 * pv(cx + x, 60, seed)) + h2(x, seed) * 4));
-      for (let x = -w; x <= w; x++) { const d = dep[x + w]; for (let y = 0; y < d; y++) { const strata = Math.floor((y + pv(cx + x, 40, seed + 1) * 6) / 6) % 2, lit = -x / w; let v = 3.2 + lit * 1.2 - y / d * 2 - strata * 0.6; let c = y < 3 ? dp(grass, 3.4 - y, cx + x, cy + y, 2) : dp(rock, v, cx + x, cy + y, 2.2); pb.s(cx + x, cy + y, mixu(c, H, hzA)); } if (h2(x, seed + 3) < 0.25) { const bl = 1 + (h2(x, seed + 4) * 3 | 0); for (let k = 1; k <= bl; k++) pb.s(cx + x, cy - k, mixu(grass[3], H, hzA)); } if (h2(x, seed + 5) < 0.12) { let xx = cx + x; const len = 6 + h2(x, seed + 6) * 22; for (let k = 0; k < len; k++) { xx += Math.sin(k * 0.4 + x) * 0.4; pb.s(xx, cy + d + k - 2, mixu(k % 4 ? '#3a6a3a' : '#5a9a4a', H, hzA)); } } }
-      if (ruin) { const M = RU(['#7a7a94', '#a4a4b8', '#cfcedc', '#f4f2f8']); const cols = 2 + (r() * 3 | 0); for (let k = 0; k < cols; k++) { const px = cx - w * 0.6 + (k + 0.5) / cols * w * 1.2, hh = 14 + r() * 28 * (w / 70), broken = r() < 0.5; for (let y = 0; y < hh; y++) for (let q = -3; q <= 3; q++) { if (broken && y > hh - 4 && h2(q, y + k) < 0.5) continue; pb.s(px + q, cy - y, mixu(M[q < -1 ? 3 : q > 1 ? 0 : (q + 10) % 2 ? 2 : 1], H, hzA)); } if (!broken) for (let q = -5; q <= 5; q++) { pb.s(px + q, cy - hh, mixu(M[3], H, hzA)); pb.s(px + q, cy - hh - 1, mixu(M[2], H, hzA)); pb.s(px + q, cy - hh + 1, mixu(M[1], H, hzA)); } }
-        if (cols >= 3 && r() < 0.7) { const hh = 26 * (w / 70) + 10, x0 = cx - w * 0.6 + 0.5 / cols * w * 1.2, x1 = cx - w * 0.6 + (cols - 0.5) / cols * w * 1.2; for (let x = x0; x <= x1; x++) for (let y = 0; y < 4; y++) pb.s(x, cy - hh - 6 - y, mixu(M[y === 3 ? 3 : y === 0 ? 0 : 2], H, hzA)); } }
-      if (r() < 0.6) { const tx = cx + (r() - 0.5) * w; canopy(pb, tx, cy - 12 * (w / 70) - 4, 8 * (w / 70) + 4, ['#1e4a3a', '#2e6a3a', '#4a8e3e', '#74b448', '#a8d65a'], 0.5, -0.8, seed + 9, { haze: H, hazeA: hzA }); for (let y = 0; y < 10 * (w / 70) + 2; y++) pb.s(tx, cy - y, mixu(pk('#5a3a2a'), H, hzA)); }
-      if (r() < 0.55) { const fx = cx + (r() < 0.5 ? -1 : 1) * w * (0.5 + r() * 0.3) | 0, top = cy + 1; for (let y = top; y < TH; y++) for (let q = 0; q < 5; q++) { const a = 1 - (y - top) / (TH - top); if (a <= 0) break; const c = ((y * 2 + q * 5 - 0) % 7 < 3) ? '#ffffff' : '#bfe6ff'; if (a > bay(fx + q, y) * 0.8) pb.s(fx + q, y, mixu(pk(c), H, hzA * 0.6)); } } };
-    const B = layer(); let r = rng(161); for (let i = 0; i < 7; i++) island(B, i * 183 + r() * 80, 170 + r() * 90, 28 + r() * 24, r() < 0.7, '#9cc8f6', 0.55, 162 + i); add(B, 0.12);
-    const C = layer(); r = rng(171); for (let i = 0; i < 4; i++) island(C, i * 320 + 80 + r() * 120, 150 + r() * 110, 54 + r() * 34, true, '#b4d8fa', 0.18, 172 + i); add(C, 0.25);
-    const D = layer(); [[100, 380, 300, 60], [480, 388, 340, 52], [860, 378, 300, 64], [1200, 386, 260, 52]].forEach(([x, y, w, h], i) => cloudBank(D, x, y, w, h, CL, 0.5, -0.8, 180 + i, { haze: pk('#8ab4e4'), hazeA: 0.25 })); add(D, 0.45);
-  } else { // Ember Forge: volcanic night
-    weather = 'embers';
-    const st = [[0, '#060208'], [80, '#10040c'], [150, '#1e0810'], [210, '#340c12'], [255, '#561412'], [295, '#882612'], [330, '#bc4214'], [360, '#e26a1c']]; skyGrad(sky, st); top = st[0][1];
-    let r = rng(191); for (let i = 0; i < 200; i++) sky.s(r() * TW, r() * 240, r() < 0.3 ? '#ff8a4a' : '#4a1a1e');
-    const SMK = ['#0c0609', '#160a0e', '#221014', '#321518', '#4c1c1a', '#76301e', '#b04e24'];
-    const A = layer(); const VR = RU(['#12060a', '#1c0a0e', '#281014', '#36161a', '#4c1e1c', '#6e2a1e']);
-    for (const vx of [380, 1020]) { const vw = 300, peak = 118; for (let x = -vw; x <= vw; x++) { const ax = Math.abs(x) / vw, t = peak + Math.pow(ax, 1.35) * 250 + (pv(vx + x, 90, 192) - 0.5) * 10 - (Math.abs(x) < 26 ? -6 : 0); for (let y = Math.max(0, Math.floor(t)); y < TH; y++) { const dep = y - t, lit = x < 0 ? -0.3 : 0.4; const c = dp(VR, 2.2 + lit * 1.4 - dep / 120 + (pf2(vx + x, y * 0.4, 60, 2, 193) - 0.5) * 1.6 + (dep < 1.5 ? 1.5 : 0), vx + x, y, 2.2); A.s(vx + x, y, c); } }
-      rings(A, vx, peak + 4, 6, 70, '#ff7a2a', 0.5, 6);
-      for (let k = 0; k < 6; k++) { let lx = vx + (k - 2.5) * 8, y = peak + 6; const len = 90 + r() * 170, bias = (k - 2.5) * 0.34 + (r() - 0.5) * 0.2; for (let s = 0; s < len; s++) { const surf = peak + Math.pow(Math.abs(lx - vx) / vw, 1.35) * 250; if (y < surf) y = surf; lx += bias + (h2(s * 7 + k * 31, vx) - 0.5) * 1.8; y += 1; const a = 1 - s / len; A.s(lx, y, a > 0.55 ? '#ffc040' : '#ff6a1a'); if (a > 0.25) A.s(lx + 1, y, a > 0.7 ? '#ffe890' : '#e0501a'); A.b(lx - 1, y, '#ff8a2a', 0.4 * a); A.b(lx + 2, y, '#ff8a2a', 0.3 * a); } }
-      for (let k = 0; k < 7; k++) cloudBank(A, vx + k * 14 + Math.sin(k) * 10, peak - 10 - k * 22, 50 + k * 22, 26 + k * 4, SMK, 0, 1, 194 + k + vx); }
-    add(A, 0.04);
-    const B = layer(); [[200, 150, 300, 50], [640, 110, 360, 60], [1050, 170, 300, 50]].forEach(([x, y, w, h], i) => cloudBank(B, x, y, w, h, SMK, 0.1, 1, 201 + i)); add(B, 0.1);
-    const C = layer(); const hp = range(C, { base: 330, amp: 130, cells: 10, seed: 211, sharp: true, sun: 1, R: ['#0c0406', '#14080a', '#1e0c0e', '#2a1214', '#3c1a18'], haze: '#5a1a12', hazeTop: 240, hazeBot: 360, hazeA: 0.55 });
-    r = rng(212); for (let i = 0; i < 6; i++) { const x0 = r() * TW | 0; let lx = x0; for (let y = Math.round(hp[x0]) + 4; y < TH; y++) { lx += (h2(y, x0) - 0.5) * 1.2; C.s(lx, y, y % 6 ? '#e04a12' : '#ffb040'); C.s(lx + 1, y, '#a8300e'); } rings(C, x0, hp[x0] + 30, 2, 26, '#ff6a1a', 0.2, 4); }
-    for (let x = 0; x < TW; x++) { const t = Math.round(hp[x]); if (hp[(x + 1) % TW] > hp[x]) C.s(x, t, '#8a2e16'); }
-    add(C, 0.25);
-    const D = layer(); r = rng(221); const FR = RU(['#050203', '#0a0506', '#120809', '#1a0c0c']);
-    for (let x = 0; x < TW;) { const cw = 18 + (r() * 26 | 0), ht = 30 + (r() * 60 | 0) + Math.round(pf(x, 10, 3, 222) * 40); for (let q = 0; q < cw; q++) for (let y = TH - ht; y < TH; y++) D.s(x + q, y, dp(FR, q < 2 ? 3 : 1.4 - (y - (TH - ht)) / 100, x + q, y, 2)); if (r() < 0.6) { const sx = x + cw / 2 | 0, sh = 30 + r() * 40; for (let y = TH - ht - sh; y < TH - ht; y++) for (let q = -3; q <= 3; q++) D.s(sx + q, y, q === -3 ? FR[3] : FR[1]); cloudBank(D, sx + 10, TH - ht - sh - 8, 40, 18, SMK, 0, 1, 223 + x); }
-      for (let wy = TH - ht + 8; wy < TH - 10; wy += 14) for (let wx = x + 4; wx < x + cw - 6; wx += 9) if (r() < 0.16) { D.r(wx, wy, 3, 5, '#c85a1e'); D.r(wx, wy, 3, 1, '#ffa040'); }
-      x += cw + (r() * 40 | 0); }
-    add(D, 0.45);
-  }
-  return BG[th] = { sky: sky.cv(), top, layers: L.map(l => ({ c: l.pb.cv(), f: l.f })), weather, vf };
 }
 
 // ---------- terrain ----------
@@ -349,8 +117,22 @@ function mat(th, X, Y, deep) {
   const cw = 12, col = Math.floor((X + vn2(Y / 40, 1) * 6) / cw), lx = ((Math.floor(X + vn2(Y / 40, 1) * 6) % cw) + cw) % cw, off = Math.floor(h2(col, 9) * 26), jy = ((Y + off) % 26 + 26) % 26; M.t = (h2(col, 3) - 0.5) * 1.2; if (lx === 0 || jy === 0) { M.m = 1; return M; } if (lx === 1 || jy === 1) M.t += 0.9; else if (lx === cw - 1) M.t -= 0.7; if (!deep && Math.abs(vn2(X / 26, Y / 26) - 0.5) < 0.006 && vn2(X / 70, Y / 70) > 0.55) M.glow = 1; return M;
 }
 // props standing on the ground (drawn before the terrain so the ground overlaps their base)
-function prop(pb, th, cx, gy, seed, glow) {
+function prop(pb, th, cx, gy, seed, glow, world) {
   const r = h1(seed), r2 = h1(seed + 5);
+  if (world === 6) { // haunted: tombstones, red bushes, little lamps
+    if (r < 0.45) { const w = 4 + (r2 * 3 | 0), h = 9 + (r2 * 6 | 0); for (let y = 0; y < h; y++) for (let q = -w; q <= w; q++) { if (y > h - w && Math.hypot(q, y - (h - w)) > w + 0.3) continue; const edge = Math.abs(q) === w || y === h - 1; pb.s(cx + q, gy - y, edge ? '#2a2044' : q < -w + 2 ? '#9a8cc0' : q > w - 2 ? '#4a3c6a' : '#6e5e96'); } pb.r(cx - 2, gy - h + 4, 5, 1, '#3a2c5a'); pb.r(cx, gy - h + 2, 1, 6, '#3a2c5a'); }
+    else if (r < 0.75) canopy(pb, cx, gy - 5, 6 + r2 * 3, ['#3a0c1c', '#6a1424', '#a02a2a', '#d84a34', '#ff7a4a'], -0.6, -0.7, seed);
+    else { pb.r(cx, gy - 22, 2, 22, '#1a1028'); pb.r(cx - 3, gy - 27, 8, 6, '#1a1028'); pb.r(cx - 2, gy - 26, 6, 4, '#ffcc5a'); pb.r(cx - 1, gy - 25, 4, 1, '#fff2b0'); glow.push({ x: cx, y: gy - 24, r: 40, c: '#ffc85a', a: 0.5 }); }
+    return; }
+  if (world === 7) { // glimmer: glowing toadstools and ferns
+    if (r < 0.55) { const C = [['#5a1a7a', '#b45ad8', '#e0a0ff'], ['#8a1a24', '#f05a5a', '#ffb0a8'], ['#0e5a6a', '#3ac4d0', '#a8f8ff']][r2 * 3 | 0], hh = 6 + (r2 * 8 | 0); pb.r(cx - 1, gy - hh, 3, hh, '#d8d8ec'); pb.r(cx + 1, gy - hh, 1, hh, '#9a9ab8'); for (let q = -6; q <= 6; q++) for (let y = 0; y < 5; y++) if (Math.abs(q) < 7 - y * 1.2) pb.s(cx + q, gy - hh - y, y === 0 ? '#2a1a2a' : q < -2 && y > 1 ? C[2] : C[1]); pb.s(cx - 3, gy - hh - 3, '#ffffff'); pb.s(cx + 2, gy - hh - 2, '#ffffff'); glow.push({ x: cx, y: gy - hh - 2, r: 30, c: C[1], a: 0.5 }); }
+    else { for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k - 3) * 0.36; for (let s_ = 0; s_ < 11; s_++) pb.s(cx + Math.round(Math.cos(a) * s_), gy - 1 + Math.round(Math.sin(a) * s_ + s_ * s_ * 0.03), s_ < 5 ? '#1e6a3a' : s_ < 9 ? '#3aa050' : '#7ad870'); } }
+    return; }
+  if (world === 8) { // thunder: torch posts and barrels
+    if (r < 0.4) { pb.r(cx - 1, gy - 24, 3, 24, '#3a2818'); pb.r(cx - 1, gy - 24, 1, 24, '#6a4a2a'); pb.r(cx - 3, gy - 28, 7, 4, '#2a1c10'); pb.r(cx - 2, gy - 33, 5, 5, '#ff8a2a'); pb.r(cx - 1, gy - 35, 3, 4, '#ffd060'); pb.s(cx, gy - 36, '#fff4b0'); glow.push({ x: cx, y: gy - 30, r: 46, c: '#ff9a3a', a: 0.55 }); }
+    else if (r < 0.7) { for (let y = 0; y < 14; y++) { const w = 6 - (y === 0 || y === 13 ? 1 : 0); pb.r(cx - w, gy - 1 - y, w * 2 + 1, 1, y % 5 === 2 ? '#3a3448' : '#7a4a2a'); pb.s(cx - w, gy - 1 - y, '#4a2a18'); pb.s(cx - w + 1, gy - 1 - y, '#a06a3a'); } }
+    else canopy(pb, cx, gy - 4, 5 + r2 * 3, ['#0e1e1a', '#1a3a2a', '#2a5a3a', '#3e7a46', '#5a9a52'], -0.6, -0.7, seed);
+    return; }
   if (th === 0) { if (r < 0.55) pine(pb, cx, gy + 2, 26 + r2 * 34, ['#0c0a24', '#161436', '#22204c', '#302f64', '#40427c'], 1, ['#8a8ec4', '#c4c8ea', '#ffffff']);
     else if (r < 0.82) { canopy(pb, cx, gy - 5, 6 + r2 * 3, ['#2a2648', '#3e3864', '#565082', '#7068a0'], -0.7, -0.6, seed); for (let x = -7; x <= 7; x++) { const hh = Math.round(3 - Math.abs(x) * 0.35); for (let y = 0; y < hh; y++) pb.s(cx + x, gy - 9 - y + Math.round(Math.abs(x) * 0.4), y === hh - 1 ? '#ffffff' : '#dce4fa'); } }
     else { orb(pb, cx, gy - 6, 6, ['#9aa4d8', '#d4dcf4', '#ffffff'], -0.6, -0.6); orb(pb, cx, gy - 15, 4, ['#9aa4d8', '#d4dcf4', '#ffffff'], -0.6, -0.6); pb.s(cx - 1, gy - 16, '#160c2e'); pb.s(cx + 2, gy - 16, '#160c2e'); pb.r(cx + 1, gy - 14, 3, 1, '#ff8a3a'); pb.r(cx - 5, gy - 10, 10, 2, '#e8404a'); pb.r(cx + 2, gy - 9, 2, 4, '#e8404a'); } return; }
@@ -393,7 +175,7 @@ function buildWorld(g) {
   // props
   const avoid = new Set(), mark = (wx, r) => { const t = Math.floor(wx / 10); for (let k = -r; k <= r; k++) avoid.add(t + k); };
   mark(g.door.x + 10, 2); mark(g.keyHome.x, 1); g.plateDefs.forEach(p => mark(p.x + 10, 2)); g.leverDefs.forEach(p => mark(p.x, 1)); g.lights.forEach(p => mark(p.x, 1)); g.torchDefs.forEach(p => mark(p.x, 1)); g.fanDefs.forEach(f => { for (let k = 0; k < f.w / 10; k++) mark(f.x + k * 10, 1); }); g.liftDefs.forEach(l => { mark(l.x, 1); mark(l.x + l.w, 1); mark(l.x2, 1); mark(l.x2 + l.w, 1); }); g.crateDefs.forEach(c => { for (let k = 0; k <= c.w / 10; k++) mark(c.x + k * 10, 0); });
-  for (let tx = 1; tx < W - 1; tx++) { if (avoid.has(tx)) continue; let ty = 0; while (ty < H && gr[ty][tx] !== '#') ty++; if (ty >= H || ty < 4) continue; let clear = true; for (let k = 1; k <= 3; k++) if (gr[ty - k][tx] !== '.') clear = false; if (!clear || h2(tx, g.li * 13) > 0.32) continue; prop(pb, th, OX + tx * T + 10, OY + ty * T, tx * 7 + g.li * 131, glow); }
+  for (let tx = 1; tx < W - 1; tx++) { if (avoid.has(tx)) continue; let ty = 0; while (ty < H && gr[ty][tx] !== '#') ty++; if (ty >= H || ty < 4) continue; let clear = true; for (let k = 1; k <= 3; k++) if (gr[ty - k][tx] !== '.') clear = false; if (!clear || h2(tx, g.li * 13) > 0.32) continue; prop(pb, th, OX + tx * T + 10, OY + ty * T, tx * 7 + g.li * 131, glow, g.world); }
   for (const gl of glow) { gl.x = (gl.x - OX) / 2; gl.y = (gl.y - OY) / 2; }
   // solid mask and distance fields
   const N = AW * AH, Ms = new Uint8Array(N);
@@ -428,6 +210,7 @@ function buildWorld(g) {
         if (thick <= 0) continue; const top = Y0 - Math.max(0, bump);
         for (let y = Math.max(0, top); y < Math.min(AH, Y0 + thick); y++) { const k = y - top, rel = k / (thick + bump); let v = CN - 0.4 - rel * (CN - 0.4) * 1.05 + (ov ? -0.6 : 0) + (px <= 1 && lo ? 0.5 : 0) + (px >= 18 && ro ? -0.6 : 0); if (k === 0) v = CN; if (th === 1 || th === 3) v += (h2(X >> 1, y) - 0.5) * 0.9; pb.u[y * AW + X] = dp(C, v, X, y, 2.4); }
         const sy = Y0 + thick; for (let k = 0; k < 2; k++) { const i = (sy + k) * AW + X; if (i < N && Ms[i]) pb.u[i] = mixu(pb.u[i], 0, 0.35 - k * 0.15); }
+        if (th === 0 && !ov && h2(X, ty * 5 + 1) < 0.3) { const L_ = 2 + (h2(X >> 1, ty * 3) * 6 | 0); for (let k = 0; k < L_; k++) { const i = (sy + k) * AW + X; if (i < N && Ms[i]) pb.u[i] = k === 0 ? C[CN] : k < L_ - 1 ? (k < 2 ? C[CN - 1] : C[CN - 2]) : C[1]; } if (L_ > 4) { const i = (sy + 1) * AW + X + 1; if (i < N && Ms[i]) pb.u[i] = C[CN - 2]; } }
         if (ov) continue;
         if ((th === 1 || th === 3) && h2(seed, 1) < 0.35) { const bh = 1 + (h2(seed, 2) * 4 | 0); for (let k = 1; k <= bh; k++) pb.s(X, top - k, k === bh ? C[CN] : C[CN - 1]); }
         if (th === 1 && h2(seed, 3) < 0.05) { pb.s(X, top - 1, ['#e07432', '#d24a34', '#ffd050'][h2(seed, 4) * 3 | 0]); pb.s(X + 1, top - 1, '#b04a2a'); }
@@ -459,5 +242,5 @@ function buildWorld(g) {
   return worldCache[ck] = { c: pb.cv(), glow: gc, ox: OX, oy: OY };
 }
 
-window.HPArt = { mk, clamp, pk, rgb, mixh, mixu, PB, h1, h2, vn, fbm, vn2, bay, rng, buildBG, buildWorld, TW, TH, PADX, PADY, TP };
+window.HPArt = { mk, clamp, sst, pk, rgb, mixh, mixu, hex, RU, PB, h1, h2, vn, fbm, vn2, bay, rng, dp, rings, orb, cloudBank, pine, canopy, spire, shard, buildWorld, TW, TH, PADX, PADY, TP };
 })();

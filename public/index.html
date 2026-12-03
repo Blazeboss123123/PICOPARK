@@ -100,7 +100,17 @@ input.code{text-transform:uppercase;letter-spacing:.4em;width:min(220px,60vw)}
 .bigcode{font:400 clamp(30px,min(6vw,9vh),64px)/1 "Press Start 2P",monospace;color:var(--gold);letter-spacing:.18em;text-shadow:0 4px 0 #8a4a10,0 8px 0 rgba(0,0,0,.4)}
 .plist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
 .pl{display:flex;align-items:center;gap:8px;padding:4px 8px;min-width:0;background:rgba(10,6,24,.5);border-left:4px solid var(--pc)}
-.pl canvas{width:24px;height:32px;image-rendering:pixelated}
+.pl canvas{width:48px;height:40px;image-rendering:pixelated}
+.pl .chb{display:flex;gap:4px;margin-left:auto}
+.cbt{font:400 10px/1 "Press Start 2P",monospace;color:#fff;background:#2a1e52;border:2px solid #4a3a8a;padding:6px 7px;cursor:pointer}
+.cbt.sel,.cbt:hover{background:var(--gold);color:#1a0f30;border-color:#fff3a0}
+.chg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(6px,1.2vw,14px);width:min(860px,94vw)}
+.chc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;background:rgba(10,6,24,.55);border-top:4px solid var(--pc)}
+.chc h4{margin:0;font:400 10px/1 "Press Start 2P",monospace;color:#a99dd4}
+.chc canvas{width:144px;height:120px;image-rendering:pixelated}
+.chc .chn{font:400 11px/1 "Press Start 2P",monospace;color:#fff}
+.chc .chb{display:flex;gap:6px}
+@media(max-width:760px){.chg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pl span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 10px/1.4 "Press Start 2P",monospace;color:#fff}.pl small{display:block;color:#a99dd4;font:12px system-ui,sans-serif}
 /* win */
 .stats{display:flex;gap:clamp(18px,4vw,48px);justify-content:center}
@@ -115,6 +125,8 @@ input.code{text-transform:uppercase;letter-spacing:.4em;width:min(220px,60vw)}
 
 <script src="game.js"></script>
 <script src="art.js"></script>
+<script src="backgrounds.js"></script>
+<script src="assets/characters/animals.js"></script>
 <script>
 {
 const H=window.HP,TS=H.TS,VW=H.VW,VH=H.VH,ROWS=H.ROWS;
@@ -126,119 +138,37 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let rs=7;const rnd=()=>(rs=(rs*16807)%2147483647)/2147483647;
 
 // ---------- art module and view ----------
-const ART=window.HPArt,{PB,pk,rgb,mixh,h1,h2,vn,fbm,vn2,bay,buildBG,buildWorld}=ART;
+const ART=window.HPArt,{PB,pk,rgb,mixh,h1,h2,vn,fbm,vn2,bay,buildWorld}=ART;
 let BW=640,BH=360,VWv=VW,VHv=VH,DPR=1,VZW=VW,VZH=VH,HDX=0,BGS=1,LOWQ=(()=>{try{return localStorage.getItem('hp-fast')==='1'}catch(e){return false}})(),drawEMA=0,slowN=0;
 const bgC=mk(BW,BH),bgX=bgC.getContext('2d'),scene=mk(BW*2+8,BH*2+8),sceneX=scene.getContext('2d'),up=mk(8,8),upX=up.getContext('2d'),vig=mk(8,8);let x=sceneX;
 
 // ---------- characters ----------
-const PAL=[
- {H:'#e84b4b',h:'#ff8a70',d:'#a82e35',S:'#ffd23f',s:'#b98b25',n:'Devil'},
- {H:'#f4f1ed',h:'#ffffff',d:'#b8b5c2',S:'#272638',s:'#171624',n:'Panda'},
- {H:'#f18db8',h:'#ffc0d8',d:'#b94d80',S:'#ffe5a4',s:'#c58b63',n:'Cat'},
- {H:'#62c94d',h:'#a8ed78',d:'#328b36',S:'#d8ff9b',s:'#83b84d',n:'Frog'},
- {H:'#e58b43',h:'#ffd08a',d:'#a94f2e',S:'#f8e7c6',s:'#a98a6a',n:'Raccoon'},
- {H:'#a66add',h:'#d6a8ff',d:'#633c9b',S:'#e7b8ff',s:'#8a5cb8',n:'Dino'},
- {H:'#4c9de8',h:'#9ad4ff',d:'#235d9e',S:'#d5f4ff',s:'#5c91bf',n:'Bluebird'},
- {H:'#f0c94d',h:'#fff09a',d:'#b88922',S:'#fff4d1',s:'#d39d3c',n:'Chick'}
-];
-PAL.forEach(p=>{p.hh=mixh(p.h,'#ffffff',0.42);p.dd=mixh(p.d,'#160f26',0.32)});
-const SPR=PB(24,32),sprC=mk(24,32),sprX=sprC.getContext('2d');
-function charSprite(p,t,state){
- const P=PAL[p.slot]||PAL[0],S=SPR,K='#171323',slot=p.slot|0;
- S.u.fill(0);
- const moving=Math.abs(p.vx)>12&&p.grounded,air=!p.grounded,rowing=p.row>0,ph=(p.anim||0)*9;
- const bob=(!moving&&!air&&Math.floor(t*2.2+slot)%2)?1:0;
- const bombs=state&&state.bombs||[];
- const carryingBomb=bombs.some(b=>b.carrier===slot);
- const carryingKey=!!(state&&((state.key&&state.key.carrier===slot)||(state.key2&&state.key2.carrier===slot)));
- const raised=carryingBomb||air&&p.vy< -40;
- const leg=(lx,dx,lift)=>{
-  for(let y=22;y<=27-lift;y++){const k=(y-22)/5,ox=Math.round(dx*k);S.s(lx-1+ox,y,K);S.s(lx+ox,y,P.d);S.s(lx+1+ox,y,P.dd);S.s(lx+2+ox,y,K)}
-  const fy=28-lift,fx=lx-1+dx;S.r(fx,fy,6,3,K);S.r(fx+1,fy+1,4,1,P.dd);S.s(fx+2,fy+1,P.h)
- };
- if(air){leg(7,-1,p.vy<0?2:1);leg(14,1,p.vy<0?2:0)}
- else if(moving||rowing){const a=Math.sin(ph),b=Math.sin(ph+Math.PI);leg(7,Math.round(a*2),a>0.25?Math.round(a*2):0);leg(14,Math.round(b*2),b>0.25?Math.round(b*2):0)}
- else{leg(7,0,0);leg(14,0,0)}
- const ellipse=(cx,cy,rx,ry,col,outline)=>{
-  for(let yy=Math.floor(cy-ry);yy<=Math.ceil(cy+ry);yy++)for(let xx=Math.floor(cx-rx);xx<=Math.ceil(cx+rx);xx++){
-   const q=((xx+.5-cx)/rx)**2+((yy+.5-cy)/ry)**2;if(q>1)continue;
-   const edge=q>0.76||((xx+.5-cx)/rx)**2+((yy-.5-cy)/ry)**2>1||((xx-.5-cx)/rx)**2+((yy+.5-cy)/ry)**2>1;
-   S.s(xx,yy,edge?outline:col);
-  }
- };
- const ear=(x,y,kind)=>{
-  if(kind==='round'){S.r(x-2,y,5,5,K);S.r(x-1,y+1,3,3,P.H)}
-  else if(kind==='long'){for(let j=0;j<8;j++){const w=j<3?2:1;S.r(x-w,y+j,2*w+1,1,K);S.r(x-w+1,y+j,Math.max(1,2*w-1),1,j<2?P.H:P.h)}}
-  else {for(let j=0;j<6;j++){const w=j<3?0:j<5?1:2;S.r(x-w,y+j,2*w+1,1,K);if(j>0)S.r(x-w+1,y+j,Math.max(1,2*w-1),1,P.h)}}
- };
- const kind=['devil','panda','cat','frog','raccoon','dino','bird','chick'][slot]||'devil';
- // tails and ears sit behind the body
- if(kind==='devil'){S.r(2,18+bob,4,3,K);S.r(1,16+bob,3,3,K);S.s(1,15+bob,'#e84b4b');S.s(0,14+bob,'#e84b4b');S.s(1,14+bob,'#ffd23f')}
- if(kind==='cat'||kind==='raccoon'){for(let j=0;j<7;j++){const xx=3-j,yy=19+j+(moving?Math.round(Math.sin(ph)*1):0);S.r(xx,yy+bob,3,3,K);S.r(xx+1,yy+1+bob,1,1,kind==='raccoon'?(j%2?P.h:'#fff0d0'):P.h)}}
- if(kind==='panda'){ear(6,2,'round');ear(17,2,'round')}
- if(kind==='cat'){ear(6,2,'point');ear(17,2,'point')}
- if(kind==='raccoon'){ear(6,3,'round');ear(17,3,'round')}
- if(kind==='bird'||kind==='chick'){S.r(4,8+bob,4,4,K);S.r(5,9+bob,2,2,P.H)}
- if(kind==='frog'){S.r(5,3+bob,5,6,K);S.r(6,4+bob,3,4,P.h);S.r(15,3+bob,5,6,K);S.r(16,4+bob,3,4,P.h)}
- if(kind==='devil'){for(const x of [6,17]){S.r(x,1+bob,3,5,K);S.r(x+1,0+bob,2,4,'#ffd23f')}}
- if(kind==='dino'){for(let j=0;j<3;j++){S.r(7+j*4,1+bob+j%2,3,4,K);S.r(8+j*4,1+bob+j%2,1,2,P.h)}}
- if(kind==='bird'||kind==='chick'){S.r(7,1+bob,3,4,K);S.r(8,2+bob,1,2,P.h)}
- // round head and compact body
- ellipse(12,21+bob,7.2,7.2,P.H,K);
- ellipse(12,11+bob,9,9,P.H,K);
- // bring each animal's silhouette details to the front so they remain readable at game scale
- if(kind==='panda'){ear(6,-1,'round');ear(17,-1,'round')}
- if(kind==='cat'){ear(6,-2,'point');ear(17,-2,'point')}
- if(kind==='raccoon'){ear(6,0,'round');ear(17,0,'round')}
- if(kind==='frog'){S.r(4,2+bob,7,8,K);S.r(5,3+bob,5,6,P.h);S.r(14,2+bob,7,8,K);S.r(15,3+bob,5,6,P.h)}
- if(kind==='devil'){for(const hx of [6,17]){S.r(hx,0+bob,3,6,K);S.r(hx+1,-1+bob,2,5,'#ffd23f')}}
- if(kind==='dino'){for(let j=0;j<3;j++){S.r(7+j*4,-1+bob+j%2,3,5,K);S.r(8+j*4,-1+bob+j%2,1,3,P.h)}}
- if(kind==='bird'||kind==='chick'){S.r(7,-1+bob,3,5,K);S.r(8,bob,1,3,P.h)}
- // species-specific face markings
- if(kind==='panda'){ellipse(8,12+bob,3.3,3.8,P.d,K);ellipse(16,12+bob,3.3,3.8,P.d,K)}
- if(kind==='raccoon'){S.r(4,10+bob,7,4,K);S.r(13,10+bob,7,4,K);S.r(5,11+bob,5,2,P.dd);S.r(14,11+bob,5,2,P.dd)}
- if(kind==='frog'){ellipse(7,6+bob,3.2,3.4,P.h,K);ellipse(17,6+bob,3.2,3.4,P.h,K)}
- if(kind==='dino'){S.r(5,15+bob,4,2,P.dd);S.r(15,15+bob,4,2,P.dd)}
- if(kind==='bird'||kind==='chick'){S.r(8,17+bob,8,3,P.hh);S.r(10,19+bob,4,2,P.h)}
- // belly patch and little arm shapes
- ellipse(12,21+bob,4.2,4.6,P.hh,P.d);
- const armY=raised?10:16+bob;
- if(carryingBomb){S.r(17,armY,5,4,K);S.r(18,armY+1,3,2,P.h)}
- else if(carryingKey){S.r(17,15+bob,6,3,K);S.r(19,16+bob,4,1,P.hh)}
- else{S.r(2,15+bob,5,5,K);S.r(3,16+bob,3,3,P.h);S.r(19,15+bob,5,5,K);S.r(20,16+bob,3,3,P.h)}
- // eyes: panda/raccoon masks stay visible beneath the eyes
- const blink=p.blinkT<0.13;
- for(const ex of [8,15]){
-  if(blink){S.r(ex,11+bob,2,1,K);continue}
-  S.r(ex,10+bob,2,4,K);S.s(ex,10+bob,'#ffffff');
- }
- if(kind==='panda'){S.s(9,12+bob,'#ffffff');S.s(16,12+bob,'#ffffff')}
- if(kind==='frog'){S.s(8,8+bob,'#171323');S.s(17,8+bob,'#171323')}
- // muzzle / beak / nose
- if(kind==='bird'||kind==='chick'){S.r(11,13+bob,5,3,'#f49a32');S.s(15,14+bob,'#ffe18a')}
- else if(kind==='devil'||kind==='raccoon'){S.r(11,14+bob,3,2,'#ffd2a0');S.s(12,15+bob,K)}
- else{S.r(11,14+bob,3,2,kind==='frog'?'#2c8737':'#f08aa5');S.s(12,15+bob,K)}
- if(kind==='cat'){S.s(10,17+bob,K);S.s(12,18+bob,K);S.s(14,17+bob,K)}
- if(kind==='panda'){S.r(11,15+bob,3,2,K)}
- // tail and species detail
- if(kind==='frog'){S.r(5,22+bob,2,3,P.h);S.r(17,22+bob,2,3,P.h)}
- if(kind==='dino'){S.r(4,20+bob,4,3,K);S.r(1,21+bob,5,2,P.d);S.s(1,20+bob,P.h)}
- if(kind==='bird'||kind==='chick'){S.r(4,20+bob,3,3,K);S.r(5,21+bob,2,1,P.hh)}
- // bomb held overhead, with a bright fuse and spark
- if(carryingBomb){
-  const bomb=bombs.find(b=>b.carrier===slot),urgent=!!(bomb&&bomb.fuse<0.8),blinkFuse=Math.floor(t*(urgent?18:9))%2===0;
-  if(urgent){S.r(13,0,12,12,'#ff9a32');S.r(14,1,10,10,'#ffd23f')}
-  ellipse(19,5,4.4,4.4,'#252a3a',K);S.r(17,1,3,2,'#7c8298');S.r(20,0,2,2,'#ff8a32');
-  if(blinkFuse){S.s(22,0,'#ffe56a');S.s(21,1,'#fff2a0');S.s(23,-1,'#ffffff')}
- }
- // key carried forward
- if(carryingKey){S.r(21,15+bob,4,1,'#ffd23f');S.r(23,14+bob,1,3,'#ffd23f');S.r(20,14+bob,1,3,'#fff2a0')}
- // little cap-like colour highlight, keeping each species silhouette distinct
- S.s(7,5+bob,P.hh);S.s(8,4+bob,P.hh);
- sprX.putImageData(S.id,0,0);return sprC;
-}
+// Animal sprites from assets/characters/animals.js: 14 animals x 11 frames, 48x40 each, feet at the bottom centre.
+// Frames: idle, breathe, walk1, pass1, walk2, pass2, jump, fall, land, carry (holds its own lit bomb when the art has one), point.
+const CHM=window.HPChars.meta,NCH=CHM.names.length,CFW=CHM.fw,CFH=CHM.fh,FR={};CHM.frames.forEach((n,i)=>FR[n]=i);
+const CHARF=[];const BLANK=mk(CFW,CFH);
+{const im=new Image();im.onload=()=>{for(let c=0;c<NCH;c++){CHARF[c]=[];for(let f=0;f<CHM.frames.length;f++){const cv=mk(CFW,CFH);cv.getContext('2d').drawImage(im,f*CFW,c*CFH,CFW,CFH,0,0,CFW,CFH);CHARF[c][f]=cv}}if(screen==='title'||screen==='chars'||screen==='lobby')rerender()};im.src=window.HPChars.src}
+// each animal brings its own colours for the HUD, the lobby and effects
+const CPAL=CHM.body.map((b,i)=>{const hl=mixh(b,'#fff6e0',0.45),dk=mixh(b,'#1a0f30',0.4);const acc=['#ffd23f','#ffd23f','#ff6a9a','#ff9a2a','#ffd23f','#d8ff9b','#fff0d0','#ff9ac0','#ffffff','#d8ff9b','#ffe0a0','#e8c098','#ffd070','#ff9a2a'][i];
+ return {H:i===8?'#e8e8f0':i===7?'#f4f0f6':b,h:hl,d:dk,S:acc,s:mixh(acc,'#1a0f30',0.3),n:CHM.labels[i],hh:mixh(hl,'#ffffff',0.5),dd:mixh(dk,'#1a0f24',0.35)}});
+const DEFCH=[0,1,2,3,4,5,6,7];
+const CHARMAP=(()=>{try{const v=JSON.parse(localStorage.getItem('hp-chars')||'null');if(Array.isArray(v)&&v.length===8&&v.every(n=>n>=0&&n<NCH))return v}catch(e){}return DEFCH.slice()})();
+const LOCALCH=CHARMAP.slice();
+const PAL=[];function syncPal(){for(let s=0;s<8;s++)PAL[s]=CPAL[CHARMAP[s]%NCH]}syncPal();
+function setChars(arr){for(let s=0;s<8;s++)CHARMAP[s]=arr[s]!=null?arr[s]:LOCALCH[s];syncPal()}
+function saveLocalChars(){try{localStorage.setItem('hp-chars',JSON.stringify(LOCALCH))}catch(e){}}
+// which frame to show for a player right now
+function charFrame(p,t,carryBomb){const moving=Math.abs(p.vx)>12&&p.grounded,b=bubbles[p.slot];
+ if(carryBomb)return !p.grounded?FR.carry:FR.carry;
+ if(b&&b.t>1.4)return FR.point;
+ if(!p.grounded)return p.vy<-30?FR.jump:FR.fall;
+ if((p.squash||0)>0.22)return FR.land;
+ if(moving||p.row>0)return [FR.walk1,FR.pass1,FR.walk2,FR.pass2][Math.floor((p.anim||0)*9)%4];
+ return Math.floor(t*1.6+p.slot*0.7)%2?FR.breathe:FR.idle}
+function charSprite(p,t,carryBomb){const F_=CHARF[CHARMAP[p.slot%8]];if(!F_)return BLANK;return F_[charFrame(p,t,carryBomb)]}
+function charHasBomb(slot){return !!CHM.bomb[CHARMAP[slot%8]][0]}
 
-// ---------- particles / fx ----------// ---------- particles / fx ----------
+// ---------- particles / fx ----------
 const TAUNTS=['Come here!','Wait for me!','Jump!','Stack on me!','Go go go!','Hurry up!','Nice!','Oops…'];const bubbles={},tauntSeq={};
 let parts=[],springT={},flash=0,shake=0,camX=0,camY=0,CX=0,CY=0,TT=0,birds=[],intro=0,toast='',toastT=0;
 function puff(px,py,n,cols,spd,grav,sz){for(let i=0;i<n;i++){const a=rnd()*Math.PI*2,s=(spd||30)*(0.3+rnd());parts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s-(grav?20:5),life:0.4+rnd()*0.5,col:cols[rnd()*cols.length|0],g:grav||0,sz:sz||(rnd()<0.5?2:1)})}}
@@ -302,6 +232,7 @@ const KEYP=[".kkk..........","kyyyk.........","kyYykkkkkkkkk.","ky.ykyyyyyyyyk",
 function drawBomb(bx,by,fr,lit){const r=6;for(let yy=-r;yy<=r;yy++){const hw=Math.round(Math.sqrt(r*r-yy*yy));F(bx-hw,by+yy,hw*2,1,'#1a1424')}F(bx-3,by-4,3,2,'#6a6488');F(bx+2,by-r-3,2,3,'#8a7a5a');
  if(lit){const fl=Math.floor(S_t*20)%2;F(bx+3,by-r-6,3,3,fl?'#ffd23f':'#ff6a1a');F(bx+4,by-r-7,1,1,'#ffffff');const w=20,c=fr<0.4?(Math.floor(S_t*10)%2?'#ff3a3a':'#ffd23f'):'#ffd23f';F(bx-w/2-1,by-r-12,w+2,4,'#1a1424');F(bx-w/2,by-r-11,Math.max(0,Math.round(w*fr)),2,c)}}
 let S_t=0;
+function fuseBar(cx_,top,fr){const w=20,c=fr<0.4?(Math.floor(S_t*10)%2?'#ff3a3a':'#ffd23f'):'#ffd23f';F(cx_-w/2-1,top,w+2,4,'#1a1424');F(cx_-w/2,top+1,Math.max(0,Math.round(w*fr)),2,c)}
 function drawKey(cx_,cy_,silver){const ox=cx_-7,oy=cy_-3,C=silver?['#3a4258','#ffffff','#c8d4f0','#e8eeff']:['#5a3a08','#fff6c0','#ffd23f','#ffe68a'];KEYP.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch==='.')return;F(ox+i,oy+j,1,1,ch==='k'?C[0]:ch==='Y'?C[1]:C[2])}));F(ox+1,oy+2,1,1,C[1]);F(ox+5,oy+3,7,1,C[3])}
 
 function drawTiles(g){const S=g.S,gr=g.grid,th=g.theme,z=S.zoom||1,t0=Math.max(0,Math.floor(camX/TS)-1),t1=Math.min(g.W-1,Math.floor((camX+VZW)/TS)+1),r0=Math.max(0,Math.floor(camY/TS)-1),r1=Math.min(g.H-1,Math.floor((camY+VZH)/TS)+1);
@@ -413,7 +344,7 @@ function drawDyn(g){const S=g.S,th=g.theme,SWd=Math.ceil(VZW*2)+4;S_t=S.t;
  // bomb dispensers and bombs
  (g.bombDefs||[]).forEach((d,i)=>{const b=S.bombs&&S.bombs[i],dx=BX(d.x),dy=BY(d.y);F(dx,dy,36,32,'#1a1424');F(dx+2,dy+2,32,28,'#5a3a2a');F(dx+2,dy+2,32,3,'#8a5a3a');F(dx+6,dy+12,24,3,'#ffd23f');F(dx+6,dy+18,24,3,'#1a1424');
   if(b&&b.carrier<0)drawBomb(BX(b.x),BY(b.y)-2,1,false)});
- (S.bombs||[]).forEach(b=>{if(b.carrier>=0)drawBomb(BX(b.x),BY(b.y),b.fuse/2.6,true)});
+ // carried bombs are drawn with their carrier (see players)
  // runaway key: little feet, and a sweat drop when it's cornered. Heavy key: an iron weight hangs from it.
  if(!S.key.used){const k=S.key,kx=BX(k.x),ky=BY(k.y);
   if(g.keyRun&&k.carrier<0){const st=Math.floor(S.t*14)%2;F(kx-6+(st?1:0),ky+6,3,3,'#5a3a08');F(kx+3-(st?1:0),ky+6,3,3,'#5a3a08');F(kx-5,ky-5,2,2,'#ffffff');F(kx-2,ky-5,2,2,'#ffffff');F(kx-5+(k.trap?0:1),ky-4,1,1,'#160c2e');F(kx-2+(k.trap?0:1),ky-4,1,1,'#160c2e');
@@ -434,7 +365,10 @@ function drawDyn(g){const S=g.S,th=g.theme,SWd=Math.ceil(VZW*2)+4;S_t=S.t;
  // rising lava
  if(g.flags.rise&&S.lava<g.LH){const top=BY(S.lava),bot=BY(g.LH)+40;for(let px=0;px<SWd;px+=2){const X=px+CX,w=Math.round(Math.sin((X+S.t*40)/14)*2+Math.sin((X-S.t*25)/6)*1);F(px,top+w,2,bot-top,'#a8200a');F(px,top+w,2,3,'#ffe070');F(px,top+w+3,2,5,'#ff8a1a');if(((X+Math.floor(S.t*8)*13)%29)<2)F(px,top+w+10+((X*7)%20),2,2,'#ffb030')}}
  // players
- [...g.players].sort((a,b)=>a.y-b.y).forEach(p=>{if(p.dead>0||p.inside||p.cn>=0)return;const spr=charSprite(p,S.t,g.S);const sq=p.squash||0,sx=1+0.2*sq,sy=1-0.2*sq;x.globalAlpha=0.25;F(BX(p.x+1),BY(p.y+14)-1,16,2,'#000000');x.globalAlpha=1;x.save();x.translate(BX(p.x+5),BY(p.y+14));x.scale((p.face||1)*sx,sy);x.drawImage(spr,-12,-30);x.restore()});
+ [...g.players].sort((a,b)=>a.y-b.y).forEach(p=>{if(p.dead>0||p.inside||p.cn>=0)return;const cb=(S.bombs||[]).find(b=>b.carrier===p.slot),spr=charSprite(p,S.t,!!cb),f=p.face||1,px=BX(p.x+5),py=BY(p.y+14);
+  x.globalAlpha=0.28;F(px-9,py-1,18,2,'#000000');F(px-6,py,12,1,'#000000');x.globalAlpha=1;
+  x.save();x.translate(px,py);x.scale(f,1);x.drawImage(spr,-CFW/2,-CFH);x.restore();
+  if(cb){const fr=cb.fuse/2.6;if(charHasBomb(p.slot)){const m=CHM.bomb[CHARMAP[p.slot]],tx=px+f*(m[1]-CFW/2)+(f<0?-1:0),ty=py-CFH+m[2],fl=Math.floor(S_t*20)%2;F(tx-1,ty-1,3,3,fl?'#ffd23f':'#ff6a1a');F(tx,ty-2,1,1,'#ffffff');if(fl){F(tx-2,ty,1,1,'#ffb030');F(tx+2,ty-2,1,1,'#fff3a0')}fuseBar(tx,ty-8,fr)}else drawBomb(BX(cb.x),BY(cb.y),fr,true)}});
 }
 
 // ---------- weather, light and the frame ----------
@@ -445,6 +379,7 @@ function wxStep(kind,dt){for(const f of WX){
  else if(kind==='motes'){f.y-=f.v*0.25*f.z*dt*2;f.x+=Math.sin(TT*0.7+f.ph)*6*dt}
  else if(kind==='sparkle')f.x-=(4+f.v*0.5)*f.z*dt*2;
  else if(kind==='rain'){f.y+=(170+f.v*2)*f.z*dt*2;f.x-=45*f.z*dt*2}
+ else if(kind==='fireflies'){f.x+=Math.sin(TT*0.6+f.ph)*14*dt;f.y+=Math.cos(TT*0.45+f.ph*1.3)*9*dt}
  else{f.y-=(f.v+10)*f.z*dt*2;f.x+=Math.sin(TT*2+f.ph)*10*dt}}
  if(kind==='rain'&&rnd()<dt*0.12){flash=Math.max(flash,0.28);setTimeout(()=>beep(55,0.6,'sawtooth',0.03,0.5),300)}
  if(kind==='sparkle'){if(birds.length<4&&rnd()<0.002||!birds.length)birds.push({x:-20,y:30+rnd()*110,v:20+rnd()*20});for(const b of birds)b.x+=b.v*dt;birds=birds.filter(b=>b.x<bgC.width+20)}}
@@ -453,6 +388,7 @@ function wxDraw(kind,front,z,bw,bh){const s=front?1/z:1;
   if(kind==='snow')F(px,py,sz,sz,f.z>0.85?'#ffffff':front?'#e6ecff':'#a8b0e0');
   else if(kind==='leaves'){const c=f.c<0.33?'#e07a30':f.c<0.66?'#d0482a':'#f0b040',fl=Math.sin(TT*5+f.ph)>0;F(px,py,fl?sz+1:sz,fl?sz:sz+1,front?c:mixh(c,'#ffb0a0',0.4));if(front)F(px+1,py,1,1,'#ffe0a0')}
   else if(kind==='motes'){x.globalAlpha=0.35+0.65*Math.abs(Math.sin(TT*2+f.ph));F(px,py,sz,sz,f.c<0.6?'#7ff6ff':'#ff9af6');x.globalAlpha=1}
+  else if(kind==='fireflies'){const p_=Math.sin(TT*2.2+f.ph*3);if(p_>-0.2){const a_=(p_+0.2)/1.2;x.globalAlpha=a_*0.35;F(px-1,py-1,sz+2,sz+2,f.c<0.5?'#c8ff6a':'#ffe46a');x.globalAlpha=a_;F(px,py,sz,sz,f.c<0.5?'#f0ffb0':'#fff6b0');x.globalAlpha=1}}
   else if(kind==='rain'){x.globalAlpha=front?0.7:0.45;F(px,py,1,Math.max(3,Math.round(6*s*f.z)),front?'#c8dcff':'#7a8ac0');x.globalAlpha=1}
   else if(kind==='sparkle'){const tw=Math.sin(TT*3+f.ph);if(tw>0.3){F(px,py,1,1,'#ffffff');if(tw>0.85&&f.big){F(px-1,py,3,1,'#ffffff');F(px,py-1,1,3,'#ffffff')}}}
   else{const fl=Math.sin(TT*9+f.ph*3);if(fl>-0.3)F(px,py,sz,sz,fl>0.6?'#ffe080':f.c<0.5?'#ff8a2a':'#ff5a1a')}}
@@ -485,15 +421,19 @@ function sharp(src,sx,sy,sw,sh,dx,dy,dw,dh){const s=dh/sh;
  if(up.width<iw*m||up.height<ih*m){up.width=Math.max(up.width,iw*m);up.height=Math.max(up.height,ih*m)}
  upX.imageSmoothingEnabled=false;upX.clearRect(0,0,iw*m,ih*m);upX.drawImage(src,x0,y0,iw,ih,0,0,iw*m,ih*m);
  sctx.imageSmoothingEnabled=true;sctx.imageSmoothingQuality='low';sctx.drawImage(up,(sx-x0)*m,(sy-y0)*m,sw*m,sh*m,dx,dy,dw,dh)}
+let bgKey='';
+// level hints name players by their original slot colour; say the animal instead (block colours stay as they are)
+const SLOTW={orange:0,teal:1,pink:2,yellow:3,purple:4,green:5,blue:6,white:7};
+function hintText(t){if(/Red and blue|Blue wall|red in charge/.test(t))return t;return t.replace(/\b(orange|teal|pink|yellow|purple|green|blue|white)( glass)?\b/gi,(m,w,gl)=>{const n=PAL[SLOTW[w.toLowerCase()]].n;return gl?n+"'s glass":n})}
 function draw(g,dt){const S=g.S,z=S.zoom||1;
  const vw=VWv/z,vh=VHv/z,cxw=S.cam+VW/z/2,cyw=(S.camY||0)+VH/z/2;let vx=cxw-vw/2,vy=cyw-vh/2;
  vx=g.LW>=vw?clamp(vx,0,g.LW-vw):(g.LW-vw)/2;vy=g.LH>=vh?clamp(vy,0,g.LH-vh):g.LH-vh;
  camX=vx+(shake>0?(rnd()-0.5)*2.5:0);camY=vy;VZW=vw;VZH=vh;const fx=camX*2,fy=camY*2;CX=Math.floor(fx);CY=Math.floor(fy);
  // painted background with parallax
- const bg=buildBG(g.world==null?g.theme:g.world);x=bgX;const GW=bgC.width;
- x.drawImage(bg.sky,0,0,Math.min(GW,ART.TW),360,0,0,Math.min(GW,ART.TW),360);
+ const bg=HPBG.scene(g.world==null?g.theme:g.world);x=bgX;const GW=bgC.width;
  const lift=Math.max(0,(g.LH-(vy+vh))*2)*bg.vf*BGS,ccx=(vx+vw/2)*2*BGS;
- for(const L of bg.layers){const ox=-((((ccx*L.f-GW/2)%ART.TW)+ART.TW)%ART.TW),oy=Math.round(lift*L.f);for(let xx=ox;xx<GW;xx+=ART.TW)x.drawImage(L.c,Math.round(xx),oy)}
+ const bk=g.li+'|'+GW;if(bgKey!==bk){bgKey=bk;HPBG.prewarm(bg,vw*BGS,(g.LW-vw/2)*2*BGS,GW,350)}
+ HPBG.draw(x,bg,ccx,lift,GW,TT,flash,LOWQ);
  wxStep(bg.weather,dt);wxDraw(bg.weather,false,1,GW,360);
  // the level itself at art resolution
  const SW=Math.ceil(vw*2)+2,SH2=Math.ceil(vh*2)+2;x=sceneX;x.imageSmoothingEnabled=false;x.clearRect(0,0,SW,SH2);
@@ -519,7 +459,7 @@ function keyIcon(px,py,s){KEYP.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch=
 function hud(g){const S=g.S,kk=scr.height/VHv,k=kk*0.86,W=scr.width,Hh=scr.height,fs=Math.max(9,Math.round(k*3.3)),hs=Math.max(8,Math.round(k*2.8)),big=Math.max(14,Math.round(k*5.6)),pad=Math.round(k*4),cx=camX,z=S.zoom||1,SX=wx=>HDX+(wx-camX)*z*kk,SY=wy=>(wy-camY)*z*kk;
  const anyX=n=>g.players.some(p=>p.x>n*TS);
  for(const h of g.hints){let hide=false;const c=h.hide;if(c){if(c==='key')hide=S.key.carrier>=0||S.key.used;else if(c==='key2')hide=!S.key2||S.key2.carrier>=0||S.key2.used;else if(c==='win')hide=S.won;else if(c.startsWith('x:'))hide=anyX(+c.slice(2));else if(S.sig[c])hide=S.sig[c].on}
-  if(hide)continue;const sx=SX(h.x*TS),sy=SY(h.y*TS);if(sx<-300||sx>W+300||sy<-20||sy>Hh+20)continue;txt(h.t,sx,sy,Math.max(7,Math.round(hs*Math.max(0.75,z))),'#fff3d6')}
+  if(hide)continue;const sx=SX(h.x*TS),sy=SY(h.y*TS);if(sx<-300||sx>W+300||sy<-20||sy>Hh+20)continue;txt(hintText(h.t),sx,sy,Math.max(7,Math.round(hs*Math.max(0.75,z))),'#fff3d6')}
  if(!g.flags.scroll)for(const p of g.players){if(p.dead||p.inside)continue;if(p.x-S.wl<3||S.wr-(p.x+p.w)<3)txt('Wait for the others!',SX(p.x+5),SY(p.y-(mode==='online'?14:6)),Math.max(7,Math.round(hs*0.9)),'#ffd23f')}
  for(const s in bubbles){const b=bubbles[s],p=g.players.find(q=>q.slot===+s);if(!p||p.dead||p.inside||b.t<=0)continue;const msg=TAUNTS[b.i%TAUNTS.length],fsz=Math.max(8,Math.round(hs*1.05));sctx.font=fsz+'px "Press Start 2P", monospace';const tw=sctx.measureText(msg).width+fsz*1.4,bh=fsz*2.1,cx=SX(p.x+5),cy=SY(p.y)-(mode==='online'?fsz*3.6:fsz*2.4)-bh/2,al=Math.min(1,b.t/0.3)*Math.min(1,(2.4-b.t)/0.12+0.2);sctx.globalAlpha=al;sctx.fillStyle='#fffaf0';sctx.beginPath();if(sctx.roundRect)sctx.roundRect(cx-tw/2,cy-bh/2,tw,bh,bh/3);else sctx.rect(cx-tw/2,cy-bh/2,tw,bh);sctx.fill();sctx.strokeStyle=PAL[p.slot].d;sctx.lineWidth=Math.max(2,fsz*0.22);sctx.stroke();sctx.beginPath();sctx.moveTo(cx-fsz*0.45,cy+bh/2-1);sctx.lineTo(cx,cy+bh/2+fsz*0.6);sctx.lineTo(cx+fsz*0.45,cy+bh/2-1);sctx.closePath();sctx.fillStyle='#fffaf0';sctx.fill();sctx.font=fsz+'px "Press Start 2P", monospace';sctx.textAlign='center';sctx.textBaseline='middle';sctx.fillStyle=PAL[p.slot].d;sctx.fillText(msg,cx,cy+1);sctx.globalAlpha=1}
  if(mode==='online')for(const p of g.players){if(p.dead||p.inside)continue;const q=net.players.find(o=>o.slot===p.slot);if(q)txt(q.name,SX(p.x+5),SY(p.y-6),Math.max(7,Math.round(hs*0.85*Math.max(0.8,z))),PAL[p.slot].h)}
@@ -613,14 +553,14 @@ function scrn(name,html,o){o=o||{};screen=name;ui.className='s-'+name;
  if(o.init)o.init(root);const first=(o.sel&&root.querySelector(o.sel))||navItems()[0];if(first)sel(first,true);return root}
 // title: logo with the crew bouncing on top
 const crew={t:0,b:[...Array(8)].map(()=>({y:0,vy:0,bl:Math.random()*4})),sc:2,n:0};
-function drawCrew(dt){const cv=document.getElementById('crew');if(!cv)return;const W=8*27+6,Hh=48;
+function drawCrew(dt){const cv=document.getElementById('crew');if(!cv)return;const W=246,Hh=44;
  if(cv.width!==W){cv.width=W;cv.height=Hh}if(crew.n--<=0){crew.n=30;const fs=parseFloat(getComputedStyle(cv.nextElementSibling).fontSize)||60;crew.sc=Math.max(1,Math.min(3,Math.round(fs/46)))}
  cv.style.width=W*crew.sc+'px';cv.style.height=Hh*crew.sc+'px';crew.t+=dt;const c=cv.getContext('2d');c.clearRect(0,0,W,Hh);const cyc=crew.t%6;
  crew.b.forEach((q,i)=>{const tj=1.2+i*0.12;if(q.y>=0&&cyc>=tj&&cyc-dt<tj)q.vy=-115;q.vy+=560*dt;q.y+=q.vy*dt;if(q.y>0){q.y=0;q.vy=0}q.bl-=dt;if(q.bl<-0.13)q.bl=2+Math.random()*4;
-  const s=charSprite({slot:i,vx:0,vy:q.vy,grounded:q.y>=0&&q.vy===0,row:0,anim:0,blinkT:q.bl},crew.t);c.drawImage(s,3+i*27,Hh-32+Math.round(q.y))})}
-function showTitle(){mode='title';demoPin=-1;
- scrn('title','<div class="logo"><canvas id="crew"></canvas><h1 aria-label="Huddle Peak"><span>HUDDLE</span><span class="l2">PEAK</span></h1><div class="tag">A CO-OP CLIMB FOR 2-8 FRIENDS</div></div><div class="menu">'+mi('bLocal','PLAY')+(ONLINE_OK?mi('bOnline','PLAY ONLINE'):'')+mi('bCtl','CONTROLS')+mi('bOpt','OPTIONS')+'</div>'+(ONLINE_OK?'':'<p class="note" style="font-size:13px">Online play needs the server version of the game.</p>'),
- {corner:'<div class="ver">'+VERSION+'</div><div class="who">'+H.LEVELS.length+' LEVELS / '+NW+' WORLDS</div>',on:{bLocal:showLevels,bOnline:()=>showOnline(),bCtl:()=>showControls(showTitle),bOpt:()=>showOptions(showTitle)}})}
+  const s=charSprite({slot:i,vx:0,vy:q.vy,grounded:q.y>=0&&q.vy===0,row:0,anim:0,blinkT:q.bl,squash:0},crew.t);c.drawImage(s,17+i*30-CFW/2,Hh-CFH+Math.round(q.y))})}
+function showTitle(){mode='title';demoPin=-1;setChars(LOCALCH);
+ scrn('title','<div class="logo"><canvas id="crew"></canvas><h1 aria-label="Huddle Peak"><span>HUDDLE</span><span class="l2">PEAK</span></h1><div class="tag">A CO-OP CLIMB FOR 2-8 FRIENDS</div></div><div class="menu">'+mi('bLocal','PLAY')+(ONLINE_OK?mi('bOnline','PLAY ONLINE'):'')+mi('bChars','CHARACTERS')+mi('bCtl','CONTROLS')+mi('bOpt','OPTIONS')+'</div>'+(ONLINE_OK?'':'<p class="note" style="font-size:13px">Online play needs the server version of the game.</p>'),
+ {corner:'<div class="ver">'+VERSION+'</div><div class="who">'+H.LEVELS.length+' LEVELS / '+NW+' WORLDS</div>',on:{bLocal:showLevels,bOnline:()=>showOnline(),bChars:()=>showChars(),bCtl:()=>showControls(showTitle),bOpt:()=>showOptions(showTitle)}})}
 // level picker (local level select and the online lobby)
 const MMC={};
 function miniMap(li){if(MMC[li])return MMC[li];const g=H.createGame(li,4),w=g.W,h=g.H,s=3,c=mk(w*s,h*s),x=c.getContext('2d'),th=g.theme;
@@ -659,6 +599,14 @@ const lvTag=g=>'WORLD '+(g.world+1)+'  -  '+(g.li+1)+'. '+esc(g.name.toUpperCase
 function showPause(){const loc=mode==='local',g=game;if(!g)return;
  scrn('pause','<h2 class="big"><span>PAUSED</span></h2><p class="sub">'+lvTag(g)+'</p><p class="note">'+esc(loc?g.goal:'The game keeps running for everyone else.')+'</p><div class="menu">'+mi('bRes','RESUME')+(loc||net.host?mi('bRe','RESTART LEVEL'):'')+(loc?mi('bLv','LEVELS'):net.host?mi('bLob','BACK TO LOBBY'):'')+mi('bCtl','CONTROLS')+mi('bOpt','OPTIONS')+(loc?mi('bQuit','QUIT TO TITLE'):mi('bLeave','LEAVE ROOM'))+'</div>',
  {back:closeUI,hints:HNAV+'<span><kbd>Esc</kbd> or <kbd>Start</kbd> resume</span>',on:{bRes:closeUI,bRe:()=>{if(loc)startLocal(g.li);else{send({t:'restart'});closeUI()}},bLv:showLevels,bLob:()=>send({t:'lobby'}),bCtl:()=>showControls(showPause),bOpt:()=>showOptions(showPause),bQuit:()=>{localSchemes=[];game=null;clearDeaths();showTitle()},bLeave:leaveRoom}})}
+function cycleChar(cur,d,taken){let c=cur;for(let k=0;k<NCH;k++){c=(c+d+NCH)%NCH;if(!taken.includes(c))return c}return cur}
+function drawPortraits(r){r.querySelectorAll('canvas[data-slot]').forEach(c=>{const x2=c.getContext('2d');x2.clearRect(0,0,c.width,c.height);x2.drawImage(charSprite({slot:+c.dataset.slot,vx:0,vy:0,grounded:true,row:0,anim:0,squash:0},0.1),0,0)})}
+const cbt=(id,t)=>'<button class="mi cbt" id="'+id+'" aria-label="'+(t==='◀'?'Previous':'Next')+' animal">'+t+'</button>';
+function showChars(selId){setChars(LOCALCH);const on={bBack:showTitle};
+ const cards=[...Array(8)].map((_,s)=>'<div class="chc" style="--pc:'+PAL[s].H+'"><h4>PLAYER '+(s+1)+'</h4><canvas data-slot="'+s+'" width="48" height="40"></canvas><div class="chn">'+esc(PAL[s].n.toUpperCase())+'</div><div class="chb">'+cbt('cL'+s,'◀')+cbt('cR'+s,'▶')+'</div></div>').join('');
+ for(let s=0;s<8;s++)for(const [k,d] of [['cL',-1],['cR',1]])on[k+s]=()=>{LOCALCH[s]=cycleChar(LOCALCH[s],d,LOCALCH.filter((_,i)=>i!==s));saveLocalChars();showChars(k+s)};
+ scrn('chars','<h2 class="big"><span>CHARACTERS</span></h2><p class="note">Pick an animal for each player. Players 1-4 share the keyboard, 5-8 use gamepads. Online, you choose yours in the lobby.</p><div class="chg">'+cards+'</div><div class="menu">'+mi('bBack','BACK')+'</div>',{back:showTitle,sel:selId?'#'+selId:null,on,init:drawPortraits})}
+function rerender(){if(screen==='chars')showChars();else if(screen==='lobby'&&typeof showLobby==='function')showLobby()}
 function showControls(back){const K=a=>a.map(k=>'<kbd>'+k+'</kbd>').join(''),row=(a,b)=>'<div><span>'+a+'</span><span>'+b+'</span></div>';
  const P=[[['A','D'],['W'],['S']],[['←','→'],['↑'],['↓']],[['J','L'],['I'],['K']],[['Num 4','Num 6'],['Num 8'],['Num 5']]];
  const cards=P.map((k,i)=>'<div class="cc" style="--pc:'+PAL[i].H+'"><h4>PLAYER '+(i+1)+'</h4>'+row('Move',K(k[0]))+row('Jump',K(k[1]))+row('Door / pass key',K(k[2]))+'</div>').join('')
@@ -703,7 +651,7 @@ function showOnline(err){mode='online-menu';demoPin=-1;let nm='';try{nm=localSto
  const r=scrn('online','<h2 class="big"><span>PLAY ONLINE</span></h2><div class="field"><label for="nm">YOUR NAME</label><input id="nm" maxlength="12" placeholder="CLIMBER" value="'+esc(nm)+'" autocomplete="off" spellcheck="false"></div><div class="menu">'+mi('bCreate','CREATE A ROOM')+'</div><div class="or">OR JOIN A FRIEND</div><div class="field"><label for="code">ROOM CODE</label><input id="code" class="code" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false"></div><div class="menu">'+mi('bJoin','JOIN ROOM')+'</div><div class="err" id="err">'+esc(err||'')+'</div><div class="menu">'+mi('bBack','BACK','sm')+'</div>',
  {back:showTitle,sel:'#bCreate',on:{bCreate:()=>connect({t:'create',name:nameOf()}),bJoin:()=>{const c=ui.querySelector('#code').value.trim().toUpperCase();if(c.length!==4){ui.querySelector('#err').textContent='Enter the 4-letter room code';sel(ui.querySelector('#code'),true);return}connect({t:'join',code:c,name:nameOf()})},bBack:showTitle}});
  r.querySelector('#code').oninput=()=>r.querySelector('#err').textContent=''}
-function connect(first){if(net.ws){try{net.ws.close()}catch(e){}}
+function connect(first){first.ch=LOCALCH[0];if(net.ws){try{net.ws.close()}catch(e){}}
  let ws;try{ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws')}catch(e){const el=document.getElementById('err');if(el)el.textContent='Could not reach the server';return}net.ws=ws;
  ws.onopen=()=>ws.send(JSON.stringify(first));
  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}if(m.t==='s')net.bytes=net.bytes*0.9+ev.data.length*0.1;onMsg(m)};
@@ -717,18 +665,19 @@ function onMsg(m){
  if(m.t==='err'){if(recon.on){recon.on=false;recon.tries=0;game=null;net.code='';showOnline(m.msg==='No room with that code'?'The room closed (the server may have restarted). Make a new one.':m.msg);return}if(screen==='online'){const e=document.getElementById('err');if(e)e.textContent=m.msg}return}
  if(m.t==='emote'){taunt(m.slot,m.i);return}
  if(m.t==='pong'){const r=performance.now()-m.c;net.rtt=net.rtt?net.rtt*0.7+r*0.3:r;return}
- if(m.t==='room'){recon.on=false;recon.tries=0;net.code=m.code;net.slot=m.you;net.host=m.host===m.you;net.players=m.players;net.state=m.state;net.level=m.level;net.done=new Set(m.done);
+ if(m.t==='room'){recon.on=false;recon.tries=0;net.code=m.code;net.slot=m.you;net.host=m.host===m.you;net.players=m.players;{const a=[];m.players.forEach(q=>{if(q.ch!=null)a[q.slot]=q.ch});setChars(a)}net.state=m.state;net.level=m.level;net.done=new Set(m.done);
   if(m.state==='lobby'){mode='lobby';game=null;showLobby()}else if(screen==='lobby')closeUI();return}
  if(m.t==='s'){const d=H.unpackSnap(m.d);{const now=performance.now();if(net.lastAt){const dt_=now-net.lastAt;net.iv=net.iv*0.9+dt_*0.1;net.jit=net.jit*0.9+Math.abs(dt_-net.iv)*0.1;net.delay=clamp(net.iv+net.jit*2.5+10,50,220)}net.lastAt=now;net.upsN++}if(!game||game.li!==d.li||game.n!==d.n||mode!=='online'){mode='online';const fresh=!game||game.li!==d.li;game=H.createGame(d.li,d.n);game.players=[];parts=[];net.snaps=[];pr.p=null;pr.world=null;pr.log.length=0;if(fresh)intro=3.2;if(screen==='lobby'||screen==='win')closeUI()}
   handleFx(d.fx||[],game);net.snaps.push({at:performance.now(),d});if(net.snaps.length>12)net.snaps.shift();reconcile(d);
   if(d.S.won&&screen!=='win'&&screen!=='pause'&&d.S.winT>0.6)showWin();if(!d.S.won&&screen==='win')closeUI()}}
 function showLobby(){const L=H.LEVELS[net.level];let root;
- const left='<div class="roomc"><p class="sub">ROOM CODE</p><div class="bigcode">'+esc(net.code)+'</div><p class="note">Friends open this page, pick Play online and type the code. Up to 8 can join.</p><div class="plist">'+net.players.map(q=>'<div class="pl" style="--pc:'+PAL[q.slot].H+'"><canvas data-slot="'+q.slot+'" width="24" height="32"></canvas><div><span>'+esc(q.name)+'</span><small>'+PAL[q.slot].n+(q.slot===net.slot?' · you':'')+(q.host?' · host':'')+'</small></div></div>').join('')+'</div>'
+ const left='<div class="roomc"><p class="sub">ROOM CODE</p><div class="bigcode">'+esc(net.code)+'</div><p class="note">Friends open this page, pick Play online and type the code. Up to 8 can join.</p><div class="plist">'+net.players.map(q=>'<div class="pl" style="--pc:'+PAL[q.slot].H+'"><canvas data-slot="'+q.slot+'" width="48" height="40"></canvas><div style="min-width:0"><span>'+esc(q.name)+'</span><small>'+PAL[q.slot].n+(q.slot===net.slot?' · you':'')+(q.host?' · host':'')+'</small></div>'+(q.slot===net.slot?'<div class="chb">'+cbt('cLme','◀')+cbt('cRme','▶')+'</div>':'')+'</div>').join('')+'</div>'
   +'<div class="menu" style="align-items:flex-start">'+(net.host?mi('bStart','START LEVEL '+(net.level+1)):'<p class="note">Level '+(net.level+1)+': '+esc(L.name)+'. Waiting for the host to start…</p>')+mi('bLeave','LEAVE ROOM','sm')+'</div></div>';
  root=scrn('lobby',left+pickerHTML(net.level,net.done,net.level),{cls:'lobby',lr:d=>setWorld(root,+root.dataset.w+d),sel:net.host?'#bStart':'#bLeave',
   hints:HNAV+'<span><kbd>←</kbd><kbd>→</kbd> world</span>'+(net.host?'<span>Pick a level, then Start</span>':''),
-  init:r=>{bindPicker(r,net.done,li=>{if(net.host)send({t:'pick',level:li})});lvInfo(r,net.level,net.done);r.querySelectorAll('.pl canvas').forEach(c=>c.getContext('2d').drawImage(charSprite({slot:+c.dataset.slot,vx:0,vy:0,grounded:true,row:0,anim:0,blinkT:3},0.3),0,0))},
-  on:{bStart:()=>send({t:'start',level:net.level}),bLeave:leaveRoom}})}
+  init:r=>{bindPicker(r,net.done,li=>{if(net.host)send({t:'pick',level:li})});lvInfo(r,net.level,net.done);drawPortraits(r)},
+  on:{bStart:()=>send({t:'start',level:net.level}),bLeave:leaveRoom,cLme:()=>pickOnline(-1),cRme:()=>pickOnline(1)}})}
+function pickOnline(d){const mine=CHARMAP[net.slot],taken=net.players.filter(q=>q.slot!==net.slot).map(q=>CHARMAP[q.slot]),c=cycleChar(mine,d,taken);LOCALCH[0]=c;saveLocalChars();send({t:'char',c})}
 let camC=null;
 function clientCam(g,dt){const S=g.S,key=g.li+'-'+g.n;if(!camC||camC.key!==key||S.restartT>0){camC={key,cam:S.cam,camY:S.camY||0,zoom:S.zoom||1,zl:null,zHold:0,gy:{},snap:true}}
  S.cam=camC.cam;S.camY=camC.camY;S.zoom=camC.zoom;S.zl=camC.zl;S.zHold=camC.zHold;S.camGY=camC.gy;const t=S.t;H.camera(g,Math.min(dt,0.05),camC.snap);S.t=t;camC.snap=false;camC.cam=S.cam;camC.camY=S.camY;camC.zoom=S.zoom;camC.zl=S.zl;camC.zHold=S.zHold;camC.gy=S.camGY}
@@ -777,7 +726,7 @@ function frameBody(now){const dt=Math.min(0.1,(now-last)/1000);last=now;TT+=dt;
  fpsEMA=fpsEMA*0.95+(dt>0?1/dt:60)*0.05;if(!LOWQ&&g!==demo){slowF=fpsEMA<42?slowF+dt:0;if(slowF>3)setLowQ(true,'Switched to fast graphics to keep things smooth (G to change)')}
  const d0=performance.now();draw(g,dt);const dd=performance.now()-d0;drawEMA=drawEMA*0.95+dd*0.05;if(!LOWQ){slowN=drawEMA>13?slowN+1:0;if(slowN>120)setLowQ(true,'Switched to fast graphics to keep things smooth (G to change)')}hit.clear()}
 showTitle();requestAnimationFrame(frame);
-window.__hp={charSprite,get game(){return game},net,pr,startLocal,get mode(){return mode},draw,scr,buildBG,buildWorld,view:()=>({BW,BH,VWv,VHv,camX,camY,VZW,VZH,DPR,LOWQ,drawEMA:+drawEMA.toFixed(2)}),setLowQ:v=>LOWQ=v,resize};
+window.__hp={charSprite,get game(){return game},net,pr,startLocal,get mode(){return mode},draw,scr,buildWorld,view:()=>({BW,BH,VWv,VHv,camX,camY,VZW,VZH,DPR,LOWQ,drawEMA:+drawEMA.toFixed(2)}),setLowQ:v=>LOWQ=v,resize};
 }
 </script>
 </body></html>
