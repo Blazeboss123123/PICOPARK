@@ -6,7 +6,7 @@ const HP = require('./public/game.js');
 const PORT = process.env.PORT || 3000;
 const LAG = +process.env.LAG_MS || 0; // testing only: simulate network delay each way
 const PUB = path.join(__dirname, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.ico': 'image/x-icon', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8' };
 
 // Set REDIRECT_TO (e.g. https://my-new-service.onrender.com) on an old service to send everyone to the new one.
 const REDIRECT_TO = (process.env.REDIRECT_TO || '').replace(/\/$/, '');

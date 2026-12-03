@@ -4,6 +4,20 @@
 const TS = 10, VW = 320, VH = 180, ROWS = 18, STEP = 1 / 120;
 const G = 900, JUMP = 244, SPEED = 78, MAXFALL = 320, SPRING = 400, ROPE = 56, CRATE_SPEED = 24, BELT = 40, RAFT = 40;
 const PW = 10, PH = 14, JUMP_RISE = 38; // a normal jump peaks about 33 units up
+// Players work out each puzzle themselves: only hints that explain a control stay in the level.
+const CONTROL = /press down|\(down |Hold the button to aim|^Heavy key: pass it up/i;
+function controlHints(L, li) {
+  const say = { 'Short fuse': 'Pass the bomb: press down next to a friend', 'Heavy key': 'Heavy key: press down next to a friend to pass it' };
+  const out = L.hints.filter(h => CONTROL.test(h.t)).map(h => { const k = Object.keys(say).find(k => h.t.startsWith(k)); return k ? Object.assign({}, h, { t: say[k] }) : h; });
+  // how to pick up a bomb, shown above the first bomb box until someone walks past it
+  const b = L.ents.find(e => e.t === 'bombs');
+  // the very first level shows how to go through the door
+  const d = li === 0 && L.ents.find(e => e.t === 'door');
+  if (d) out.push({ x: d.x + 1, y: d.floor - 4, t: 'Press down at the open door to go in', hide: 'win' });
+  if (b) out.push({ x: b.x + 1, y: b.floor - 3, t: 'Press down at the box to take a bomb', hide: 'x:' + (b.x + 10) });
+  // each control is explained once per level
+  return out.filter((h, i) => out.findIndex(o => o.t === h.t) === i);
+}
 const THEMES = ['Snowpeak', 'Autumn Woods', 'Crystal Caves', 'Sky Ruins', 'Ember Forge', 'Frostbite Summit', 'Haunted Hollow', 'Glimmer Depths', 'Thunder Spires', 'Molten Core'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const approach = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d);
@@ -503,7 +517,7 @@ function createGame(li, n) {
 }
 function compile(g, n) {
   const def = LEVELS[g.li], L = def.build(n); if (MORE[g.li]) extendEnd(L, n, MORE[g.li](n));
-  Object.assign(g, { n, name: def.name, goal: def.goal, theme: def.theme, world: def.world, W: L.w, H: L.rows, LW: L.w * TS, LH: L.rows * TS, grid: L.g, hints: L.hints, flags: L.flags, rooms: L.rooms || [] });
+  Object.assign(g, { n, name: def.name, goal: def.goal, theme: def.theme, world: def.world, W: L.w, H: L.rows, LW: L.w * TS, LH: L.rows * TS, grid: L.g, hints: controlHints(L, g.li), flags: L.flags, rooms: L.rooms || [] });
   g.zMin = g.flags.scroll ? 1 : Math.max(0.5, VW / g.LW);
   g.spawn = L.ents.find(e => e.t === 'spawn');
   const kd = L.ents.find(e => e.t === 'key'); g.keyHome = { x: kd.x * TS + 5, y: kd.floor * TS - 9 };
