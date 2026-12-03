@@ -159,7 +159,19 @@ input.code{text-transform:uppercase;letter-spacing:.35em;width:min(240px,60vw)}
 .stat b.bad{color:#ffb0b0;text-shadow:0 3px 0 #8a1a2a}
 .s-pause .menu,.s-options .menu,.s-win .menu{padding:20px 28px 22px;background:linear-gradient(rgba(58,32,112,.94),rgba(30,14,64,.94));border:3px solid var(--frame);border-radius:20px;box-shadow:0 0 0 3px var(--frame2),inset 0 2px 0 rgba(255,255,255,.14),0 14px 30px rgba(0,0,0,.5)}
 .s-pause .big,.s-options .big,.s-win .big{margin-bottom:-.2em;z-index:2}
-/* title layout: logo left, menu right */
+/* title: the painted scene fills the screen; the menu sits where the art leaves space */
+#ui.s-title::before{display:none}
+.tbg{position:fixed;inset:0;z-index:-1;pointer-events:none;background:#0a0828;overflow:hidden}
+#ui.s-title{z-index:0}
+.tbg img{width:100%;height:100%;object-fit:cover;display:block}
+.ffl i{position:absolute;width:5px;height:5px;border-radius:50%;background:#f4ffb0;box-shadow:0 0 8px 3px rgba(214,255,120,.55);opacity:0;animation:ffly 8s ease-in-out infinite}
+@keyframes ffly{0%{opacity:0;transform:translate(0,0)}20%{opacity:.9}50%{opacity:.25;transform:translate(18px,-22px)}75%{opacity:.85;transform:translate(-10px,-40px)}100%{opacity:0;transform:translate(6px,-60px)}}
+.s-title .scr{position:fixed;inset:0;display:block;padding:0;overflow:visible;max-height:none}
+.s-title .menu{position:absolute;gap:var(--tg,8px);justify-content:space-between}
+.s-title .menu .mi{width:100%;height:var(--th,52px);font-size:var(--tf,22px);padding:0 .6em;border-radius:min(16px,calc(var(--th,52px)*.3))}
+.s-title .hints,.s-title .offl{display:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* title layout (unused now) */
 .s-title .scr{flex-direction:row;justify-content:space-between;align-items:center;max-width:1240px;padding:0 clamp(0px,2vw,30px)}
 .s-title .logo{margin-top:-8vh}
 .s-title .menu{gap:clamp(8px,1.6vh,14px);margin-right:clamp(0px,2vw,30px)}
@@ -622,9 +634,19 @@ function drawCrew(dt){const cv=document.getElementById('crew');if(!cv)return;con
  cv.style.width=W*crew.sc+'px';cv.style.height=Hh*crew.sc+'px';crew.t+=dt;const c=cv.getContext('2d');c.clearRect(0,0,W,Hh);const cyc=crew.t%6;
  crew.b.forEach((q,i)=>{const tj=1.2+i*0.12;if(q.y>=0&&cyc>=tj&&cyc-dt<tj)q.vy=-115;q.vy+=560*dt;q.y+=q.vy*dt;if(q.y>0){q.y=0;q.vy=0}q.bl-=dt;if(q.bl<-0.13)q.bl=2+Math.random()*4;
   const s=charSprite({slot:i,vx:0,vy:q.vy,grounded:q.y>=0&&q.vy===0,row:0,anim:0,blinkT:q.bl,squash:0},crew.t);c.drawImage(s,17+i*30-CFW/2,Hh-CFH+Math.round(q.y))})}
+// title: the painted scene of the crew looking out over the valley, with the menu where the art leaves room for it
+const TITLE_IMG='assets/ui/title.jpg',TIW=875,TIH=514,TBOX=[640,222,855,484];
+function placeTitle(){const m=ui.querySelector('.s-title .menu');if(!m)return;const W=innerWidth,Hh=innerHeight,s=Math.max(W/TIW,Hh/TIH),ox=(W-TIW*s)/2,oy=(Hh-TIH*s)/2;
+ let x0=ox+TBOX[0]*s,y0=oy+TBOX[1]*s,w=(TBOX[2]-TBOX[0])*s,h=(TBOX[3]-TBOX[1])*s;
+ if(W/Hh<1.3){w=Math.min(340,W*0.8);h=Math.min(h,Hh*0.42);x0=(W-w)/2;y0=Hh-h-Math.max(30,Hh*0.05)}
+ else{x0=Math.min(x0,W-w-14);if(y0+h>Hh-22)h=Hh-22-y0}
+ const n=m.children.length,gap=Math.max(5,h*0.03),bh=(h-gap*(n-1))/n;
+ Object.assign(m.style,{left:x0+'px',top:y0+'px',width:w+'px',height:h+'px'});m.style.setProperty('--tg',gap+'px');m.style.setProperty('--th',bh+'px');m.style.setProperty('--tf',Math.max(13,Math.min(bh*0.42,w*0.11))+'px')}
+addEventListener('resize',placeTitle);
 function showTitle(){mode='title';demoPin=-1;setChars(LOCALCH);
- scrn('title','<div class="logo"><div class="lgx"><svg class="art" viewBox="0 0 600 360" aria-hidden="true"><defs><linearGradient id="lgw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c98a50"/><stop offset=".5" stop-color="#9c5c2e"/><stop offset="1" stop-color="#6c3818"/></linearGradient><linearGradient id="lgm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b98af2"/><stop offset=".5" stop-color="#8a52d8"/><stop offset=".5" stop-color="#5e2ea8"/><stop offset="1" stop-color="#46207e"/></linearGradient><g id="lf"><path d="M0 0C-22-26-46-14-46-14c10 20 30 24 46 14z" fill="#5fbf3e" stroke="#123a0c" stroke-width="4" stroke-linejoin="round"/><path d="M-6-4c-12-6-24-9-34-10" stroke="#c8f59a" stroke-width="2.5" fill="none" stroke-linecap="round"/></g><g id="mush"><path d="M-7 0h14l-2-34h-10z" fill="#fff1dc" stroke="#3a1a0c" stroke-width="4" stroke-linejoin="round"/><path d="M-30-30c2-26 58-26 60 0z" fill="currentColor" stroke="#3a1a0c" stroke-width="4" stroke-linejoin="round"/><circle cx="-14" cy="-40" r="5" fill="#fff"/><circle cx="6" cy="-46" r="4" fill="#fff"/><circle cx="17" cy="-36" r="3.5" fill="#fff"/></g></defs><g transform="rotate(-3 300 180)"><path d="M196 98L300 8l104 90z" fill="url(#lgm)" stroke="#24094e" stroke-width="7" stroke-linejoin="round"/><path d="M300 8l32 28-14-4-10 12-8-10-10 12-8-10-14 4z" fill="#fff" stroke="#24094e" stroke-width="4" stroke-linejoin="round"/><rect x="52" y="78" width="496" height="232" rx="44" fill="#3a1a0c"/><rect x="60" y="84" width="480" height="214" rx="38" fill="url(#lgw)"/><path d="M76 154h448M76 228h448" stroke="#5a2c10" stroke-width="4" opacity=".55"/><rect x="66" y="88" width="468" height="10" rx="5" fill="#e6b07a" opacity=".55"/><use href="#lf" transform="translate(70 96) scale(1.15)"/><use href="#lf" transform="translate(66 104) rotate(70) scale(1.05)"/><use href="#lf" transform="translate(84 92) rotate(130) scale(.95)"/><use href="#lf" transform="translate(532 96) scale(-1.15 1.15)"/><use href="#lf" transform="translate(536 104) rotate(-70) scale(-1.05 1.05)"/><use href="#lf" transform="translate(518 92) rotate(-130) scale(-.95 .95)"/><use href="#lf" transform="translate(300 302) rotate(-90) scale(.9)"/><use href="#lf" transform="translate(300 302) rotate(-90) scale(-.9 .9)"/><use href="#lf" transform="translate(150 304) rotate(-40) scale(.8)"/><use href="#lf" transform="translate(450 304) rotate(40) scale(-.8 .8)"/><use href="#mush" transform="translate(44 318) scale(1.1)" color="#e8343c"/><use href="#mush" transform="translate(84 324) scale(.7)" color="#a35ae8"/><use href="#mush" transform="translate(558 318) scale(1.05)" color="#a35ae8"/><use href="#mush" transform="translate(520 326) scale(.65)" color="#e8343c"/></g></svg><h1 aria-label="Huddle Peak"><span class="w1" data-t="Huddle">Huddle</span><span class="w2" data-t="Peak">Peak</span></h1></div></div><div class="menu">'+mi('bLocal','PLAY')+(ONLINE_OK?mi('bOnline','PLAY ONLINE'):'')+mi('bChars','CHARACTERS')+mi('bCtl','CONTROLS')+mi('bOpt','OPTIONS')+'</div>'+(ONLINE_OK?'':'<p class="note" style="font-size:13px">Online play needs the server version of the game.</p>'),
- {corner:'<div class="crewbox"><canvas id="crew"></canvas><div class="tag"><i>✦</i><span>Little friends. Big adventures.<br>A co-op climb for 2-8 players</span></div></div><div class="ver">'+VERSION+'</div><div class="who">'+H.LEVELS.length+' levels · '+NW+' worlds</div>',on:{bLocal:showLevels,bOnline:()=>showOnline(),bChars:()=>showChars(),bCtl:()=>showControls(showTitle),bOpt:()=>showOptions(showTitle)}})}
+ let ff='';for(let i=0;i<14;i++){const r=k=>h1(i*13+k);ff+='<i style="left:'+(4+r(1)*60).toFixed(1)+'%;top:'+(30+r(2)*55).toFixed(1)+'%;animation-delay:-'+(r(3)*8).toFixed(1)+'s;animation-duration:'+(6+r(4)*6).toFixed(1)+'s"></i>'}
+ scrn('title','<h1 class="vh">Huddle Peak</h1><div class="menu">'+mi('bLocal','PLAY')+(ONLINE_OK?mi('bOnline','PLAY ONLINE'):'')+mi('bChars','CHARACTERS')+mi('bCtl','CONTROLS')+mi('bOpt','OPTIONS')+'</div>',
+ {corner:'<div class="tbg"><img src="'+TITLE_IMG+'" alt=""><div class="ffl">'+ff+'</div></div><div class="ver">'+VERSION+'</div>'+(ONLINE_OK?'':'<p class="note offl">Online play needs the server version of the game.</p>'),on:{bLocal:showLevels,bOnline:()=>showOnline(),bChars:()=>showChars(),bCtl:()=>showControls(showTitle),bOpt:()=>showOptions(showTitle)}});placeTitle()}
 // level picker (local level select and the online lobby)
 const MMC={};
 function miniMap(li){if(MMC[li])return MMC[li];const g=H.createGame(li,4),w=g.W,h=g.H,s=3,c=mk(w*s,h*s),x=c.getContext('2d'),th=g.theme;
@@ -788,7 +810,7 @@ function frameBody(now){const dt=Math.min(0.1,(now-last)/1000);last=now;TT+=dt;
  else{demoT+=dt;if(demoT>9){demoT=0;demoW=(demoW+1)%NW;snapFade();demo=H.createGame(demoW*5+(demoW===0?0:1))}g=demo;demo.S.t+=dt;demo.S.cam=(Math.sin(demoT*0.12-1.2)*0.5+0.5)*Math.min(demo.LW-VW,700)}
  padMenu(dt);if(screen==='title')drawCrew(dt);
  fpsEMA=fpsEMA*0.95+(dt>0?1/dt:60)*0.05;if(!LOWQ&&g!==demo){slowF=fpsEMA<42?slowF+dt:0;if(slowF>3)setLowQ(true,'Switched to fast graphics to keep things smooth (G to change)')}
- const d0=performance.now();draw(g,dt);if(fadeA>0&&g===demo){sctx.globalAlpha=Math.min(1,fadeA);sctx.drawImage(fadeC,0,0);sctx.globalAlpha=1;fadeA-=dt/1.3}const dd=performance.now()-d0;drawEMA=drawEMA*0.95+dd*0.05;if(!LOWQ){slowN=drawEMA>13?slowN+1:0;if(slowN>120)setLowQ(true,'Switched to fast graphics to keep things smooth (G to change)')}hit.clear()}
+ const d0=performance.now();if(screen!=='title'||g!==demo)draw(g,dt);if(fadeA>0&&g===demo){sctx.globalAlpha=Math.min(1,fadeA);sctx.drawImage(fadeC,0,0);sctx.globalAlpha=1;fadeA-=dt/1.3}const dd=performance.now()-d0;drawEMA=drawEMA*0.95+dd*0.05;if(!LOWQ){slowN=drawEMA>13?slowN+1:0;if(slowN>120)setLowQ(true,'Switched to fast graphics to keep things smooth (G to change)')}hit.clear()}
 showTitle();requestAnimationFrame(frame);
 window.__hp={charSprite,get game(){return game},net,pr,startLocal,get mode(){return mode},draw,scr,buildWorld,view:()=>({BW,BH,VWv,VHv,camX,camY,VZW,VZH,DPR,LOWQ,drawEMA:+drawEMA.toFixed(2)}),setLowQ:v=>LOWQ=v,resize};
 }
