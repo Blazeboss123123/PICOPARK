@@ -541,6 +541,8 @@ function compile(g, n) {
   g.seeDefs = E('seesaw').map(e => ({ x: e.x * TS, y: e.floor * TS - 6 }));
   g.meltDefs = E('melt').map(e => ({ x: e.x * TS, y: e.floor * TS, w: (e.w || 2) * TS }));
   g.searchDefs = E('search').map(e => ({ x: e.x * TS, x2: e.x2 * TS, y: e.floor * TS, w: 30, spd: e.spd || 36, off: e.off || 0 }));
+  // a big team's start line can reach a searchlight's track: keep the beam clear of where people appear
+  { const sp = L.ents.find(e => e.t === 'spawn'), end = sp ? sp.x * TS + 12 * n + 40 : 0; g.searchDefs.forEach(d => { if (d.x < end && d.x2 - d.w > end + 60) d.x = end; }); }
   g.bombDefs = E('bombs').map(e => ({ x: e.x * TS, y: e.floor * TS - 16, w: 18, h: 16 }));
   g.cannonDefs = E('cannon').map(e => ({ x: e.x * TS, y: e.floor * TS - 16, w: 20, h: 16, sig: e.sig || null }));
   const k2 = L.ents.find(e => e.t === 'key2'); g.key2Home = k2 ? { x: k2.x * TS + 5, y: k2.floor * TS - 9 } : null;
@@ -572,7 +574,7 @@ function reset(g, keep) {
     cam: 0, camY: 0, zoom: 1, wl: -1e5, wr: 1e5, scroll: 0,
     sig: {}, plates: g.plateDefs.map(() => 0), levers: g.leverDefs.map(() => 0), crates: [], lifts: [], bals: [], bridges: [], crumb: {}, rafts: [], crush: [],
     torches: g.torchDefs.map(() => 0), seq: {}, flip: 0, flipCd: 0, ghost: {}, light: { ph: 0, t: 0 }, key: { x: g.keyHome.x, y: g.keyHome.y, carrier: -1, used: false, hx: g.keyHome.x, hop: 0, hf: 0, ht: 0, trap: 0 }, door: { open: false, t: 0 },
-    slimes: g.slimeDefs.map(d => { const w = d.big ? 22 : 12, h = d.big ? 16 : 9; return { x: d.x, y: d.y - h, w, h, dir: 1, vx: 0, sq: 0, dead: 0, big: d.big ? 1 : 0, spiky: d.spiky ? 1 : 0 }; }),
+    slimes: g.slimeDefs.map(d => { const w = d.big ? 22 : 12, h = d.big ? 16 : 9; const near = d.x < g.spawn.x * TS + 12 * Math.max(g.n || 0, g.players.length) + 60; return { x: near ? d.x2 - w : d.x, y: d.y - h, w, h, dir: near ? -1 : 1, vx: 0, sq: 0, dead: 0, big: d.big ? 1 : 0, spiky: d.spiky ? 1 : 0 }; }),
     tilts: g.tiltDefs.map(d => ({ x: d.x, y: d.y, w: d.w, h: 6, v: 0, dx: 0, dy: 0, n: 0, lean: 0, idle: 0, isTilt: true })),
     sees: g.seeDefs.flatMap((d, i) => [{ x: d.x, y: d.y, w: 30, h: 6, dx: 0, dy: 0, pair: i * 2 + 1, kick: 0, isSee: true }, { x: d.x + 40, y: d.y, w: 30, h: 6, dx: 0, dy: 0, pair: i * 2, kick: 0, isSee: true }]),
     melts: g.meltDefs.map(d => ({ x: d.x, y: d.y, w: d.w, h: 8, dx: 0, dy: 0, hp: 1, st: 0, tmr: 0, isMelt: true })),
@@ -673,7 +675,7 @@ function tileRect(g, tx, ty, e, ax, d) {
   if (c === '[' || c === ']') return ((c === '[') === (g.S.flip === 0) && !g.S.ghost[ty * g.W + tx]) ? R : null;
   if (c === '-') return (ax === 'y' && d > 0 && e.y + e.h - d <= ty * TS + 0.01) ? { x: tx * TS, y: ty * TS, w: TS, h: 4, ch: c } : null;
   if (c >= '1' && c <= '4') return (e.isPlayer && e.slot === c.charCodeAt(0) - 49) ? null : R;
-  if (c >= 'a' && c <= 'e') return g.S.sig[c].on ? R : null;
+  if (c >= 'a' && c <= 'e') return g.S.sig[c].on && !(g.S.sigWait && g.S.sigWait[ty * g.W + tx]) ? R : null;
   if (c >= 'A' && c <= 'E') return (g.S.sig[c.toLowerCase()].gate || e.isCrate) ? R : null;
   return null;
 }
@@ -784,10 +786,23 @@ function updSignals(g, dt) {
     const tiles = g.sigTiles[l] || [];
     if (sg.on) sg.gate = false;
     else if (!sg.gate) { const blocked = tiles.some(t => t.up && [...live, ...S.crates].some(e => ov(e, { x: t.x * TS, y: t.y * TS, w: TS, h: TS }))); if (!blocked) sg.gate = true; }
+    // blocks that appear under someone wait until they've stepped off, instead of shoving them on top
+    const W_ = S.sigWait || (S.sigWait = {});
     if (sg.on && !was) {
       fx(g, 'sigon', 0, 0, l.charCodeAt(0));
-      for (const t of tiles) if (!t.up) { const r = { x: t.x * TS, y: t.y * TS, w: TS, h: TS }; for (const e of [...live, ...S.crates]) if (ov(e, r)) e.y = r.y - e.h; }
+      const nt = tiles.filter(t => !t.up).map(t => ({ k: t.y * g.W + t.x, r: { x: t.x * TS, y: t.y * TS, w: TS, h: TS } }));
+      for (const e of [...live, ...S.crates]) {
+        // where the old instant snap would have put them: on top of the new blocks under and above them
+        let ty = e.y, moved = true, n_ = 0; while (moved && n_++ < 12) { moved = false; for (const t of nt) if (ov({ x: e.x, y: ty, w: e.w, h: e.h }, t.r)) { ty = t.r.y - e.h; moved = true; } }
+        if (ty < e.y) { const sweep = { x: e.x, y: ty, w: e.w, h: e.y + e.h - ty }; for (const t of nt) if (ov(sweep, t.r)) W_[t.k] = 1; }
+      }
     }
+    // ...and lift whoever is standing there smoothly up onto them, like a rising step
+    for (const t of tiles) { const k = t.y * g.W + t.x; if (!W_[k]) continue; const r = { x: t.x * TS, y: t.y * TS, w: TS, h: TS };
+      if (!sg.on) { delete W_[k]; continue; }
+      let any = false; for (const e of [...live, ...S.crates].sort((a, b) => b.y - a.y)) if (ov(e, r)) { any = true; const push = Math.min(150 * dt, e.y + e.h - r.y); if (push > 0) { move(g, e, -push, 'y'); if (e.vy > 0) e.vy = 0; } }
+      // the block turns solid once nobody is in it or still rising from below it
+      if (![...live, ...S.crates].some(e => e.x < r.x + r.w && e.x + e.w > r.x && e.y + e.h > r.y + 0.01 && e.y < r.y + r.h + 120)) delete W_[k]; }
     sg.open = approach(sg.open, sg.gate ? 0 : 1, dt * 4); sg.show = approach(sg.show, sg.on ? 1 : 0, dt * 3);
   }
 }
@@ -837,6 +852,8 @@ function updMovers(g, dt) {
     if (ny > c.y + 0.01) { r.y = ny; for (const p of g.players) if (alive(p) && p.on !== c && ov(p, r)) { if (p.grounded || p.y > c.y + c.h - 4) kill(g, p, 'crush'); else move(g, p, ny + c.h - p.y, 'y'); } if (ny - c.y > 1.5 && ny >= d.y + d.drop - 0.01 && c.y < d.y + d.drop - 0.01) fx(g, 'slam', c.x + c.w / 2, ny + c.h); }
     else if (ny < c.y - 0.01 && nonRiderBlock(g, c, c.x, ny)) ny = c.y;
     c.dy = ny - c.y; c.y = ny; c.dx = 0; carryUp(g, c, c.dy);
+    // a rider pinned between a rising crusher and the ceiling is squashed, not squeezed through the rock
+    if (c.dy < 0) for (const p of g.players) if (alive(p) && ov(p, c)) kill(g, p, 'crush');
   });
   S.bals.forEach((b, i) => {
     const d = g.balDefs[i]; let wa = ridersOf(g, b.pans[0]), wb = ridersOf(g, b.pans[1]);
@@ -1005,7 +1022,7 @@ function updPlayer(g, p, dt) {
   const vyb = p.vy, wasG = p.grounded;
   const hy = move(g, p, p.vy * dt, 'y');
   let bounced = false;
-  if (vyb > 0) for (const sl of S.slimes) if (!sl.dead && !sl.spiky && p.x + p.w > sl.x + 1 && p.x < sl.x + sl.w - 1) { const bot = p.y + p.h, prev = bot - vyb * dt; if (bot >= sl.y - 0.5 && prev <= sl.y + 3.5) { p.y = sl.y - p.h; p.vy = -(inp.jump ? SLIME_BOUNCE * 1.12 : SLIME_BOUNCE); p.cut = true; p.squash = -1; sl.sq = 1; bounced = true; fx(g, 'boing', sl.x + sl.w / 2, sl.y, p.slot); break; } }
+  if (vyb > 0) for (const sl of S.slimes) if (!sl.dead && !sl.spiky && p.x + p.w > sl.x + 1 && p.x < sl.x + sl.w - 1) { const bot = p.y + p.h, prev = bot - vyb * dt; if (bot >= sl.y - 0.5 && prev <= sl.y + 3.5) { move(g, p, (sl.y - p.h) - p.y, 'y'); p.vy = -(inp.jump ? SLIME_BOUNCE * 1.12 : SLIME_BOUNCE); p.cut = true; p.squash = -1; sl.sq = 1; bounced = true; fx(g, 'boing', sl.x + sl.w / 2, sl.y, p.slot); break; } }
   if (hy && !bounced) { if (vyb > 0 && hy.ch === 'o') { p.vy = -SPRING; p.cut = true; p.squash = -1; fx(g, 'spring', hy.x + 5, hy.y, p.slot); } else p.vy = 0; }
   const gr = groundOf(g, p);
   p.grounded = gr.length > 0 && p.vy >= 0;
@@ -1076,7 +1093,7 @@ function predictStep(world, p, dt) {
   (S.tilts || []).forEach((r, i) => { const d = world.tiltDefs[i]; r.x = clamp(r.x + r.dx, Math.min(d.x, d.x2), Math.max(d.x, d.x2)); });
   (S.slimes || []).forEach((sl, i) => { if (sl.dead) return; const d = world.slimeDefs[i]; sl.x = clamp(sl.x + sl.vx * dt, Math.min(d.x, d.x2), Math.max(d.x, d.x2)); });
   S.crush.forEach((c, i) => { let ny = crushNext(world, i, dt); if (ny < c.y - 0.01 && nonRiderBlock(world, c, c.x, ny)) ny = c.y; c.dy = ny - c.y; c.y = ny; carryUp(world, c, c.dy); });
-  S.bals.forEach((b, bi) => { const d = world.balDefs[bi]; b.pans.forEach((pn, k) => { const y0 = k ? d.by : d.ay; pn.y = clamp(pn.y + pn.dy, y0 - d.max, y0 + d.max); }); });
+  S.bals.forEach((b, bi) => { const d = world.balDefs[bi]; b.pans.forEach((pn, k) => { const y0 = k ? d.by : d.ay; pn.dy *= 0.9; pn.y = clamp(pn.y + pn.dy, y0 - d.max, y0 + d.max); if (alive(p) && ov(p, pn) && p.y + p.h - pn.y < 10) { p.y = pn.y - p.h; if (p.vy > 0) p.vy = 0; } }); });
   // friends aren't simulated here, but they still ride whatever they stand on
   for (const o of world.players) { if (o === p || !alive(o) || !o.on) continue; const b = baseOf(o); if (b && b !== p && (b.isLift || b.isCrush || b.isRaft || b.isPan || b.isTilt)) { o.x += b.dx || 0; if ((b.dy || 0) > 0 || b.isRaft) o.y += b.dy || 0; } }
   S.t += dt; if (S.flipCd > 0) S.flipCd -= dt;

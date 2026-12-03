@@ -150,8 +150,21 @@ function prop(pb, th, cx, gy, seed, glow, world) {
   else if (r < 0.75) { pb.r(cx - 1, gy - 22, 3, 22, '#1e1618'); pb.r(cx - 1, gy - 22, 1, 22, '#3a2e30'); pb.r(cx - 4, gy - 27, 9, 6, '#140e10'); pb.r(cx - 3, gy - 26, 7, 4, '#ff9a30'); pb.r(cx - 2, gy - 25, 5, 2, '#ffe080'); glow.push({ x: cx, y: gy - 24, r: 44, c: '#ff8a2a', a: 0.6 }); }
   else { pb.r(cx - 5, gy - 4, 11, 4, '#1e1618'); pb.r(cx - 4, gy - 5, 9, 2, '#ff6a1a'); pb.r(cx - 2, gy - 5, 4, 1, '#ffd070'); glow.push({ x: cx, y: gy - 5, r: 30, c: '#ff6a1a', a: 0.5 }); }
 }
-function spikesStatic(pb, th, X0, Y0) {
+function spikesStatic(pb, th, X0, Y0, world) {
   if (th === 4) return;
+  // spear-tipped iron railings (haunted town)
+  if (world === 6) { pb.r(X0, Y0 + 14, 20, 6, '#1a1030'); pb.r(X0, Y0 + 14, 20, 1, '#4a3a6a'); pb.r(X0, Y0 + 9, 20, 2, '#2a1c48');
+    for (let s = 0; s < 4; s++) { const bx = X0 + 2 + s * 5; pb.r(bx, Y0 + 6, 2, 10, '#2a1c48'); pb.r(bx, Y0 + 6, 1, 10, '#5a4a80'); for (let k = 0; k < 5; k++) { const w = Math.min(2, k >> 1); pb.r(bx - w + (k < 2 ? 0 : 0), Y0 + 1 + k, w * 2 + 2, 1, k < 2 ? '#e0d8ff' : '#9a8ac8'); } } return; }
+  // bramble of glowing thorns (glimmer jungle)
+  if (world === 7) { pb.r(X0, Y0 + 15, 20, 5, '#123a20'); for (let x = 0; x < 20; x++) pb.s(X0 + x, Y0 + 14 + Math.round(Math.sin(x * 0.7) * 1.5), '#2a6a3a');
+    for (let s = 0; s < 4; s++) shard(pb, X0 + 3 + s * 5, Y0 + 17, 9 + h2(X0 + s, Y0) * 6, 1.8, (s - 1.5) * 0.12, ['#ffd0f0', '#ff6ac8', '#9a1a7a', '#ffffff']); return; }
+  // steel spikes on a hazard-striped plate (storm ramparts)
+  if (world === 8) { for (let x = 0; x < 20; x++) { const st = ((x + Y0) >> 2) % 2; pb.r(X0 + x, Y0 + 16, 1, 4, st ? '#ffd23f' : '#1a1a24'); } pb.r(X0, Y0 + 15, 20, 1, '#6a7090');
+    for (let s = 0; s < 3; s++) { const bx = X0 + 3 + s * 7; for (let k = 0; k < 13; k++) { const w = Math.round(k / 13 * 3.2); for (let q = -w; q <= w; q++) pb.s(bx + q, Y0 + 2 + k, k < 2 ? '#ffffff' : q < 0 ? '#c8d0f0' : q > 0 ? '#3a4470' : '#7a86b8'); } } return; }
+  // gilded marble spikes (sky temples)
+  if (world === 3) { pb.r(X0, Y0 + 15, 20, 5, '#c8b898'); pb.r(X0, Y0 + 15, 20, 1, '#fff4d0');
+    for (let s = 0; s < 3; s++) { const bx = X0 + 3 + s * 7; for (let k = 0; k < 13; k++) { const w = Math.round(k / 13 * 3.2); for (let q = -w; q <= w; q++) pb.s(bx + q, Y0 + 2 + k, k < 3 ? '#ffd23f' : q < 0 ? '#ffffff' : q > 0 ? '#a89880' : '#e8dcc0'); } } return; }
+  if (world === 5) { pb.r(X0, Y0 + 16, 20, 4, '#2a5aa0'); for (let s = 0; s < 4; s++) shard(pb, X0 + 2 + s * 5, Y0 + 17, 10 + h2(X0 + s, Y0) * 5, 2, (s - 1.5) * 0.08, ['#ffffff', '#a8dcff', '#3a7ad0', '#ffffff']); return; }
   if (th === 2) { for (let s = 0; s < 3; s++) shard(pb, X0 + 4 + s * 6, Y0 + 19, 10 + h2(X0 + s, Y0) * 6, 2.4, 0, ['#ffd0fa', '#ff7af0', '#a83aa0', '#ffffff']); pb.r(X0, Y0 + 18, 20, 2, '#5a1a5a'); return; }
   pb.r(X0, Y0 + 15, 20, 5, th === 1 ? '#4a2a18' : th === 0 ? '#3a3a6a' : '#5a2a28'); pb.r(X0, Y0 + 15, 20, 1, th === 1 ? '#7a4a2a' : th === 0 ? '#6a6aa0' : '#8a4a3a');
   for (let s = 0; s < 3; s++) { const bx = X0 + 3 + s * 7; for (let k = 0; k < 13; k++) { const w = Math.round(k / 13 * 3.2); for (let q = -w; q <= w; q++) { let c; if (th === 1) c = k < 2 ? '#ffe0b0' : q < 0 ? '#c08850' : q > 0 ? '#6a4024' : '#9a6a3a'; else if (th === 0) c = k < 2 ? '#ffffff' : q < 0 ? '#e6f4ff' : q > 0 ? '#6a9ad0' : '#a8d4f4'; else c = k < 2 ? '#ff5a4a' : q < 0 ? '#d4d8e8' : q > 0 ? '#3e4260' : '#868ca8'; pb.s(bx + q, Y0 + 3 + k, c); } } }
@@ -234,7 +247,7 @@ function buildWorld(g) {
       }
     }
   }
-  for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) { const ch = gr[ty][tx], X0 = OX + tx * T, Y0 = OY + ty * T; if (ch === '^') { spikesStatic(pb, th, X0, Y0); if (th === 4) glow.push({ x: tx * 10 + 5, y: ty * 10 + 4, r: 34, c: '#ff5a10', a: 0.55 }); } else if (ch === '-') plankStatic(pb, th, X0, Y0); else if (ch === '=') iceStatic(pb, X0, Y0); }
+  for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) { const ch = gr[ty][tx], X0 = OX + tx * T, Y0 = OY + ty * T; if (ch === '^') { spikesStatic(pb, th, X0, Y0, g.world); if (th === 4) glow.push({ x: tx * 10 + 5, y: ty * 10 + 4, r: 34, c: '#ff5a10', a: 0.55 }); } else if (ch === '-') plankStatic(pb, th, X0, Y0); else if (ch === '=') iceStatic(pb, X0, Y0); }
   // soft glow layer (quarter resolution), added on top with screen blending
   let gc = null;
   if (glow.length) { gc = mk(Math.ceil(AW / 4), Math.ceil(AH / 4)); const gx = gc.getContext('2d'); gx.globalCompositeOperation = 'lighter';

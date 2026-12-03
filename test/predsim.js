@@ -16,10 +16,10 @@ function sim(li,n,me,setup,inputOf,seconds,RT){
       W=w;mp=m;if(old){off.x=old.x-mp.x;off.y=old.y-mp.y}}
     if(W&&step%4!==0){} // prediction already advanced on arrival
     else if(W){} 
-    if(W){const v=inputOf((step+1)*HP.STEP),pv=inputOf(step*HP.STEP);mp.input.x=v.x||0;mp.input.jump=!!v.j;mp.input.jumpP=!!v.j&&!pv.j;HP.predictStep(W,mp,HP.STEP)}
+    if(W){const v=inputOf((step+1)*HP.STEP),pv=inputOf(step*HP.STEP);mp.input.x=v.x||0;mp.input.jump=!!v.j;mp.input.jumpP=!!v.j&&!pv.j;const bx=mp.x,by=mp.y;HP.predictStep(W,mp,HP.STEP);const jx=mp.x-bx,jy=mp.y-by;if(jx*jx+jy*jy>64&&jx*jx+jy*jy<6400){off.x-=jx-mp.vx*HP.STEP;off.y-=jy-mp.vy*HP.STEP}}
     if(W&&step%2===0){const dec=Math.exp(-1/60*10);off.x*=dec;off.y*=dec;const shown={x:mp.x+off.x,y:mp.y+off.y};
-      if(prevShown)maxJump=Math.max(maxJump,Math.hypot(shown.x-prevShown.x,shown.y-prevShown.y));prevShown=shown;
-      const sv=g.players.find(p=>p.slot===me);if(process.env.TRACE&&step%6===0)console.log((step*HP.STEP).toFixed(2),'pred',mp.x.toFixed(1),mp.y.toFixed(1),'srv',sv.x.toFixed(1),sv.y.toFixed(1),'crushP',W.S.crush[4]?W.S.crush[4].y.toFixed(1):'',' crushS',g.S.crush[4]?g.S.crush[4].y.toFixed(1):'');if(step>40)maxErr=Math.max(maxErr,Math.hypot(mp.x-sv.x,mp.y-sv.y))}
+      if(prevShown){const jj=Math.hypot(shown.x-prevShown.x,shown.y-prevShown.y);if(jj>maxJump){maxJump=jj;sim.at=[step*HP.STEP,prevShown,shown,{x:mp.x,y:mp.y},{x:g.players.find(p=>p.slot===me).x,y:g.players.find(p=>p.slot===me).y}]}}prevShown=shown;
+      const sv=g.players.find(p=>p.slot===me);if(process.env.TRACE&&step%6===0)console.log((step*HP.STEP).toFixed(2),'pred',mp.x.toFixed(1),mp.y.toFixed(1),'srv',sv.x.toFixed(1),sv.y.toFixed(1),'pans',JSON.stringify(W.S.bals.map(b=>b.pans.map(p=>[p.x|0,p.y.toFixed(1)]))),'srv',JSON.stringify(g.S.bals.map(b=>b.pans.map(p=>[p.x|0,p.y.toFixed(1)]))));if(step>40)maxErr=Math.max(maxErr,Math.hypot(mp.x-sv.x,mp.y-sv.y))}
   }
   const sv=g.players.find(p=>p.slot===me);return {maxJump,maxErr,end:[sv.x,sv.y],deaths:g.S.deaths};
 }

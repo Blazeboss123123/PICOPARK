@@ -66,7 +66,7 @@ for(const li of levels)for(const n of [2,3,5,8]){
   }
   if(rm.t==='search'){
    const si=g0.searchDefs.findIndex(d=>Math.abs(d.x-(rm.x+1)*T)<1),end=(rm.x+31)*T;
-   const sI=g=>g.searchDefs.findIndex(d=>Math.abs(d.x-(rm.x+1)*T)<1),at=(g,x)=>{const d=g.searchDefs[sI(g)];d.x=x-10;d.x2=x-10+d.w+0.001;d.spd=1e-6;};
+   const sI=g=>g.searchDefs.findIndex(d=>Math.abs(d.x-(rm.x+1)*T)<1||(d.x>(rm.x+1)*T&&d.x-(rm.x+1)*T<200&&d.x2>d.x)),at=(g,x)=>{const d=g.searchDefs[sI(g)];d.x=x-10;d.x2=x-10+d.w+0.001;d.spd=1e-6;};
    {const g=fresh();park(g,[0],rm.x*T,rm.F);at(g,(rm.x+5)*T);put(g,0,(rm.x+5)*T,Y);run(g,0.3);ok(!g.S.deaths,tag+' standing still in the light is safe');run(g,0.5,p=>p.slot===0?{x:1}:null);ok(g.S.deaths>0&&g.S.cause==='spotted',tag+' moving in the light gets you caught');}
    {const g=fresh();park(g,[0],rm.x*T,rm.F);at(g,(rm.x+10)*T);put(g,0,(rm.x+9)*T+2,Y);run(g,0.2);run(g,0.25,p=>p.slot===0?{x:1}:null);ok(!g.S.deaths,tag+' under cover you can move '+g.S.lastCause);}
    {// the team crosses: move while the light is away or you're under cover, freeze when it's close
