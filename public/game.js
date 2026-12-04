@@ -791,7 +791,8 @@ function updSignals(g, dt) {
     if (sg.on && !was) {
       fx(g, 'sigon', 0, 0, l.charCodeAt(0));
       const nt = tiles.filter(t => !t.up).map(t => ({ k: t.y * g.W + t.x, r: { x: t.x * TS, y: t.y * TS, w: TS, h: TS } }));
-      for (const e of [...live, ...S.crates]) {
+      for (const c of S.crates) for (const t of nt) if (ov(c, t.r)) W_[t.k] = 1; // blocks inside a crate wait for it to move; the crate isn't lifted
+      for (const e of live) {
         // where the old instant snap would have put them: on top of the new blocks under and above them
         let ty = e.y, moved = true, n_ = 0; while (moved && n_++ < 12) { moved = false; for (const t of nt) if (ov({ x: e.x, y: ty, w: e.w, h: e.h }, t.r)) { ty = t.r.y - e.h; moved = true; } }
         if (ty < e.y) { const sweep = { x: e.x, y: ty, w: e.w, h: e.y + e.h - ty }; for (const t of nt) if (ov(sweep, t.r)) W_[t.k] = 1; }
@@ -800,9 +801,9 @@ function updSignals(g, dt) {
     // ...and lift whoever is standing there smoothly up onto them, like a rising step
     for (const t of tiles) { const k = t.y * g.W + t.x; if (!W_[k]) continue; const r = { x: t.x * TS, y: t.y * TS, w: TS, h: TS };
       if (!sg.on) { delete W_[k]; continue; }
-      let any = false; for (const e of [...live, ...S.crates].sort((a, b) => b.y - a.y)) if (ov(e, r)) { any = true; const push = Math.min(150 * dt, e.y + e.h - r.y); if (push > 0) { move(g, e, -push, 'y'); if (e.vy > 0) e.vy = 0; } }
+      let any = false; for (const e of live.slice().sort((a, b) => b.y - a.y)) if (ov(e, r)) { any = true; const push = Math.min(150 * dt, e.y + e.h - r.y); if (push > 0) { move(g, e, -push, 'y'); if (e.vy > 0) e.vy = 0; } }
       // the block turns solid once nobody is in it or still rising from below it
-      if (![...live, ...S.crates].some(e => e.x < r.x + r.w && e.x + e.w > r.x && e.y + e.h > r.y + 0.01 && e.y < r.y + r.h + 120)) delete W_[k]; }
+      if (!live.some(e => e.x < r.x + r.w && e.x + e.w > r.x && e.y + e.h > r.y + 0.01 && e.y < r.y + r.h + 120) && !S.crates.some(c => ov(c, r))) delete W_[k]; }
     sg.open = approach(sg.open, sg.gate ? 0 : 1, dt * 4); sg.show = approach(sg.show, sg.on ? 1 : 0, dt * 3);
   }
 }
