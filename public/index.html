@@ -203,7 +203,7 @@ input.code{text-transform:uppercase;letter-spacing:.35em;width:min(240px,60vw)}
 #ui.s-title::before{display:none}
 .tbg{position:fixed;inset:0;z-index:-1;pointer-events:none;background:#0a0828;overflow:hidden}
 #ui.s-title{z-index:0}
-.tbg img{width:100%;height:100%;object-fit:cover;display:block}
+.tbg img{width:100%;height:100%;object-fit:cover;display:block;image-rendering:pixelated}
 .ffl i{position:absolute;width:5px;height:5px;border-radius:50%;background:#f4ffb0;box-shadow:0 0 8px 3px rgba(214,255,120,.55);opacity:0;animation:ffly 8s ease-in-out infinite}
 @keyframes ffly{0%{opacity:0;transform:translate(0,0)}20%{opacity:.9}50%{opacity:.25;transform:translate(18px,-22px)}75%{opacity:.85;transform:translate(-10px,-40px)}100%{opacity:0;transform:translate(6px,-60px)}}
 .s-title .scr{position:fixed;inset:0;display:block;padding:0;overflow:visible;max-height:none}
@@ -762,7 +762,7 @@ function drawCrew(dt){const cv=document.getElementById('crew');if(!cv)return;con
  crew.b.forEach((q,i)=>{const tj=1.2+i*0.12;if(q.y>=0&&cyc>=tj&&cyc-dt<tj)q.vy=-115;q.vy+=560*dt;q.y+=q.vy*dt;if(q.y>0){q.y=0;q.vy=0}q.bl-=dt;if(q.bl<-0.13)q.bl=2+Math.random()*4;
   const s=charSprite({slot:i,vx:0,vy:q.vy,grounded:q.y>=0&&q.vy===0,row:0,anim:0,blinkT:q.bl,squash:0},crew.t);c.drawImage(s,17+i*30-CFW/2,Hh-CFH+Math.round(q.y))})}
 // title: the painted scene of the crew looking out over the valley, with the menu where the art leaves room for it
-const TITLE_IMG='assets/ui/title.jpg',TIW=875,TIH=514,TBOX=[640,222,855,484];
+const TITLE_IMG='assets/ui/title.png',TIW=875,TIH=514,TBOX=[640,222,855,484];
 function placeTitle(){const m=ui.querySelector('.s-title .menu');if(!m)return;const W=innerWidth,Hh=innerHeight,s=Math.max(W/TIW,Hh/TIH),ox=(W-TIW*s)/2,oy=(Hh-TIH*s)/2;
  let x0=ox+TBOX[0]*s,y0=oy+TBOX[1]*s,w=(TBOX[2]-TBOX[0])*s,h=(TBOX[3]-TBOX[1])*s;
  if(W/Hh<1.3){w=Math.min(340,W*0.8);h=Math.min(h,Hh*0.42);x0=(W-w)/2;y0=Hh-h-Math.max(30,Hh*0.05)}
